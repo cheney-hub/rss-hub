@@ -43,6 +43,17 @@ def _u(path, scheme=SCHEME):
     return scheme + HOST + "/" + path
 
 
+def _feed_with_zh(title, zh, desc):
+    """拼一条带机器译文的 RSS；译文与标签直接用 CDATA，避免 XML 转义干扰断言。"""
+    return ("<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss><channel>"
+            "<item><title><![CDATA[%s]]></title>"
+            "<title_zh><![CDATA[%s]]></title_zh>"
+            "<description><![CDATA[%s]]></description>"
+            "<pubDate>Sat, 31 Oct 2026 01:47:27 +0800</pubDate>"
+            "<source>源1</source></item>"
+            "</channel></rss>" % (title, zh, desc))
+
+
 def _feed(items):
     """拼一个最小 RSS：items 里每个元素是 (<title>, <link>) 或者 title 字符串。"""
     parts = ['<?xml version="1.0" encoding="UTF-8"?>', "<rss><channel><title>t</title>"]
@@ -85,6 +96,30 @@ class ParseItemsTest(unittest.TestCase):
         self.assertEqual(hhmm, "01:47")           # 从 pubDate 原串抓 HH:MM
         self.assertEqual(source, "源1")
         self.assertEqual(link, _u("a"))
+
+    def test_译文放在摘要最前面(self):
+        """英文标题的可靠译文必须是正文第一行，原文标题保持不动。"""
+        self._write(_feed_with_zh("Nvidia Suffers Brutal Week", "英伟达遭遇惨败",
+                                  "Amid Huang Crisis, Bitcoin Tanks"))
+        title, desc, _hhmm, _src, _link = KP.parse_items(self.feed, 80)[0]
+        self.assertEqual(title, "Nvidia Suffers Brutal Week")
+        self.assertEqual(desc, "译：英伟达遭遇惨败 Amid Huang Crisis, Bitcoin Tanks")
+
+    def test_超长摘要截断仍保留译文(self):
+        """截断在末尾进行，译文前置不能被挤掉。"""
+        self._write(_feed_with_zh("Gold prices surge", "金价飙升", "甲" * 500))
+        items = KP.parse_items(self.feed, 80)
+        page = KP.build_page(items, 0, 20, 300)
+        body = page.split('<p class="d">')[1].split("</p>")[0]
+        self.assertTrue(body.startswith("译：金价飙升"), body[:40])
+        self.assertTrue(body.endswith("…"))
+        self.assertEqual(len(body), 21, "desc_limit 按整段正文算，译文在开头所以一定保留")
+
+    def test_译文里的标签与实体被清洗(self):
+        """译文和标题一样先洗成纯文本，不能把 HTML 标签带进正文。"""
+        self._write(_feed_with_zh("Hong Kong cools", "<b>香港&amp;九龙降温</b>", "原文摘要"))
+        desc = KP.parse_items(self.feed, 80)[0][1]
+        self.assertEqual(desc, "译：香港&九龙降温 原文摘要")
 
     def test_link_只放行_http_https(self):
         """伪协议的 link 一律丢空，而不是带着原值进 href=""。"""
@@ -168,6 +203,15 @@ class BuildPageTest(unittest.TestCase):
         page = KP.build_page([("t", "", "01:00", "s", "")], 0, 120, 600)
         self.assertIn('http-equiv="refresh" content="600"', page)
         self.assertIn("每 600 秒自动刷新", page)
+
+    def test_正文里的译文以转义纯文本显示(self):
+        """译文来自外部源，即使带尖括号也只能当字显示，不能变成可执行标记。"""
+        page = KP.build_page(
+            [("t", "译：<script>alert(1)</script> 原文摘要", "01:00", "s", "")],
+            0, 120, 300)
+        self.assertNotIn("<script", page.lower())
+        self.assertIn("译：&lt;script&gt;", page)
+        self.assertIn("原文摘要", page)
 
     def test_摘要超长要截断并带省略号(self):
         page = KP.build_page([("t", "甲" * 500, "01:00", "s", "")], 0, 20, 300)

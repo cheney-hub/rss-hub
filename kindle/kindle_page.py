@@ -86,6 +86,10 @@ def parse_items(path, limit):
 
     比 kindle_screen.parse_feed 多一个 link：网页能点开原文，PNG 不能，
     这是两边唯一的差异（也正是两边分开解析的原因）。
+
+    纯英文标题若带可靠译文（<title_zh>），把「译：中文标题」放在 desc 最前面；
+    原文 <title> 不动，网页版仍旧只显示原文大字。译文在截断之前拼好，
+    所以摘要超长从末尾截时不会把译文挤掉。
     """
     out = []
     try:
@@ -110,7 +114,12 @@ def parse_items(path, limit):
         if not link.lower().startswith(OK_SCHEME):
             link = ""
         hhmm = to_hhmm(g("pubDate"))
-        out.append((title, g("description"), hhmm, g("source") or g("category"), link))
+        desc = g("description")
+        zh = g("title_zh")
+        if zh:
+            # 和设备版 feed-wrap.xml 同一口径：标注固定「译：」，不占通道名屏宽。
+            desc = "译：%s%s" % (zh, (" " + desc) if desc else "")
+        out.append((title, desc, hhmm, g("source") or g("category"), link))
     return out
 
 

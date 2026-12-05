@@ -96,8 +96,9 @@ python3 /home/user/pi-pipeline/kindle_screen.py --help
 ```
 
 同一个 `kindle-screen.path` 现在会跑两条：`kindle_screen.py` 出 PNG、`kindle_page.py`
-出 `index.html`（网页看板）。后者能滚动、能点开原文，条目数远多于一屏；不需要的话
-删掉 `kindle-screen.service` 里第二条 `ExecStart`，PNG 那条路不受影响。
+出 `index.html`（网页看板）。后者能滚动、能点开原文，条目数远多于一屏；纯英文标题若有
+可靠译文，会在正文首行显示 `译：中文标题`，后面接原摘要（与 Dot Quote/0 设备版同一口径）。
+不需要的话删掉 `kindle-screen.service` 里第二条 `ExecStart`，PNG 那条路不受影响。
 
 ### 渲染器细节
 
