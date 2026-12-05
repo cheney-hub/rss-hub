@@ -213,6 +213,11 @@ https://feed.quanwenrss.com/feed/huxiu-tech.xml
 # cnBeta·全部资讯
 https://feed.quanwenrss.com/feed/cnbeta-all.xml
 
+# ---------- 健康/医疗（高频可入池）----------
+# 官方 RSS 直连；2026-12-05 实测 19 条 / 当日更新 / 前 5 条 4 条进 120 池；内容约 6 成为就医·用药·慢病·养生
+# 中国新闻网·生活（健康为主，官方直连）
+https://www.chinanews.com.cn/rss/life.xml
+
 # ---------- 门户（官方 RSS 已停更，走镜像）----------
 
 # 新浪新闻·滚动（官方 RSS 停更于 2016/2018，此为实时镜像）
