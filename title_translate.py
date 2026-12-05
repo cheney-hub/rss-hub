@@ -93,9 +93,14 @@ def is_translatable(title):
     return bool(t) and not CJK.search(t) and bool(WORD.search(t))
 
 
+def clean_translation(dst):
+    """译文规范化：解 HTML 实体、去首尾引号与空白。判定与存缓存/上屏必须用同一份。"""
+    return html.unescape(dst or "").strip().strip('"').strip("'").strip()
+
+
 def is_reliable(dst, src):
     """译文可用才返回 True；任何一条判据不满足都维持原文（见模块说明）。"""
-    d = html.unescape(dst or "").strip().strip('"').strip("'").strip()
+    d = clean_translation(dst)
     if not d or REFUSAL.search(d) or LEAD.match(d):
         return False
     if not CJK.search(d):
@@ -181,10 +186,11 @@ def translate_one(title, timeout=ITEM_TIMEOUT):
     """
     gdst, gerr = _google(title, timeout)
     if gdst:
-        return gdst, "Google", False
+        return clean_translation(gdst), "Google", False
     mdst, merr = _mymemory(title, timeout)
     # failed 只在「两条通道都网络失败」时为真，供日志如实统计；
     # 拒答/回显这类「拿到了但不可靠」不算网络失败，只是没译文。
+    mdst = clean_translation(mdst) if mdst else ""
     return mdst, ("MyMemory" if mdst else ""), gerr and merr
 
 
@@ -213,6 +219,7 @@ def enrich(items, api_key=None, base=None, model=None, now=None):
         k = hashlib.sha1(title.encode("utf-8")).hexdigest()[:20]
         if k in cache:
             dst, by = _cache_get(cache[k])
+            dst = clean_translation(dst)
             if dst:
                 it["title_zh"] = dst
                 if by:

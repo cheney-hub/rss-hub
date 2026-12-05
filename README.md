@@ -1,6 +1,6 @@
 # rss-hub · RSS 聚合头条
 
-> 当前版本 **v1.25.0**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
+> 当前版本 **v1.25.1**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
 >
 > **专为 [Dot (Quote/0)](https://dot.mindreset.tech/docs/quote_0) 墨水屏设备开发**——
 > 一款基于 ESP32-C3 的 2.13 寸黑白墨水屏桌面设备。输出按它的真实显示链路做过专门适配：
@@ -120,14 +120,14 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── audit_source_dates.py   # 源时间戳体检：逐个源量它的发布时间能不能信
 │   ├── gate_contracts.py        # 跨文件契约：版本 / workflow 调参 / timer 节拍 / 用例数 ↔ 文档 / 快照目录
 │   └── sim_rotate.py            # 24 小时轮播仿真（新鲜度 / 覆盖率 / 名次 / 落后片数）
-├── tests/                   # 500 个用例，零依赖、不联网（数量由门禁核对，别手改）
+├── tests/                   # 504 个用例，零依赖、不联网（数量由门禁核对，别手改）
 │   ├── test_arrival.py      #   27 例：时间不可信的排序修正（失真源 + 无源时间 + 未来时间三类，谁算「首次见到」、记忆链不断、污染首见丢弃）
 │   ├── test_audit_source_dates.py # 14 例：源时间戳体检判据（共用时钟 / 逐条改时间 / 未来时间 / 时钟偏差容忍）
 │   ├── test_core.py         #   58 例：抓取与序列化的核心行为（清洗、去重、解析、轮播稳态、workflow 参数契约）
 │   ├── test_feed_fallback.py #    5 例：公共源备用实例（feeds.txt 连续地址解析、主挂切备、src 统一主地址）
 │   ├── test_feeds_sync.py   #   14 例：清单同步容错（拉不到/不是清单/写不进/写后权限不能被收窄）
 │   ├── test_title_layout.py #   11 例：屏幕宽度折算与标题切点（数字不分家、不留行尾逗号）
-│   ├── test_title_translate.py # 16 例：英文标题机器译文（纯英文判定、可靠性五判据、Google→MyMemory 双通道降级、缓存含旧格式兼容、title_by 通道透出、完整版独立字段、设备版正文前置译文）
+│   ├── test_title_translate.py # 19 例：英文标题机器译文（纯英文判定、可靠性五判据、Google→MyMemory 双通道降级、缓存含旧格式兼容、title_by 通道透出、完整版独立字段、设备版正文前置/余文顺序、译文实体清洗）
 │   ├── test_rotate_edge.py  #   39 例：轮播边界（时钟错乱、池子挤兑、参数极值、屏显串防连播）
 │   ├── test_gate.py         #   65 例：门禁自身的正反用例（检查项必须能红，否则等于没有）
 ├── test_hardening.py    #   14 例：加固点回归（编码声明不可信、环境变量空串不崩、极端时间戳、清单超限不截断）
@@ -138,7 +138,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── test_journal_snapshot.py # 16 例：每日日志快照（落盘位置、只留 3 份、按文件名清理、原子写、24h 窗口）
 │   ├── test_ai_digest.py   #  65 例：AI 重点页（feed 解析、提示词按后端区分对象/数组且要求回显选中标题、模型按标题回显映射（简繁归一/空格漂移容错/相似度兜底救轻微改写/idx 兜底/同条去重/改写过线即丢）、理由抄任何标题即判无效、≤10字精华渲染端硬截断、简繁对照表格式自检、时间统一新加坡时间、_keep_top 截断、当日滚动池 token 预算送选（预算内全收/超预算只留最新前缀/预算极小至少 1 条/main 按 550 预算只送 1 条且页面候选数同步）、语义近似去重（精确折叠/保留最新/阈值可调/main 集成折叠后送 AI）、JSON 截断容错（raw_decode 救回完整对象/围栏截断/无完整对象仍抛错/_extract 截断改走抢救/parse_response 直接容错原始串）、坏数值 env 不崩 import（subprocess 走真实启动路径）、渲染（文案报候选池尺寸而非结果数）、候选池指纹跳过未变源、自 canonical、无交叉链接、Gemini/OpenAI 请求构造、JSON 抠取健壮化含模型自选键名兜底、Gemini/OpenAI 两后端兜底、调用重试（一次失败二次成功真生成/两次都失败保上一期/key 预判日志如实）、AI 返回空仍保留上一期且 rc=0）
 │   ├── test_accum_update.py #    7 例：当日滚动池持续维护（首次合并装全量/幂等无重复/上限截断/零点重置丢弃旧池/空 feed 不写不崩/上限=0 即不限/不限时跨节拍持续增长）
-│   ├── test_pi_rotate_screen.py # 21 例：显示时间线（按需落盘、坏状态自愈、地址不写死）
+│   ├── test_pi_rotate_screen.py # 22 例：显示时间线（按需落盘、坏状态自愈、地址不写死、译文先于英文余文）
 │   ├── test_kindle_screen.py # 31 例：Kindle 排版（折行硬上限、只画一遍列表、PNG 原子替换、时间归一到东八区）
 │   ├── test_kindle_page.py   # 16 例：网页看板（伪协议过滤、HTML 转义、空池子不砸旧页、时间归一）
 │   └── golden.txt           #   行为基线（脚本生成，不手改）
@@ -389,7 +389,7 @@ python3 build_feed.py
 改动代码前后跑这三条，全绿再提交（完整标准见 [CODE_REVIEW.md](CODE_REVIEW.md)）：
 
 ```bash
-python3 -m unittest discover -s tests -v    # 单测：500 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检）
+python3 -m unittest discover -s tests -v    # 单测：504 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检）
 python3 tools/review_check.py               # 审查门禁：文件/函数超限、裸 except、生成物漂移、文档脱节、版本号
 python3 tools/check_secrets.py              # 凭据扫描
 ```
@@ -437,7 +437,7 @@ python3 tools/golden_snapshot.py --write    # 更新基线
 | 位置 | 怎么看 |
 |---|---|
 | 当前版本 | [version.py](version.py) 的 `__version__`，本页顶部与 index / reader / screen 三个页面页脚同步显示 |
-| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.25.0` |
+| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.25.1` |
 | 线上 | `curl -s https://cheney-hub.github.io/rss-hub/feed.xml \| grep generator` |
 | 历史 | [CHANGELOG.md](CHANGELOG.md) |
 

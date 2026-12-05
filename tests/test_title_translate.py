@@ -107,6 +107,24 @@ class TestEnrich(unittest.TestCase):
         self.assertEqual(items[0]["title_zh"], "已缓存译文")
         self.assertEqual(items[0]["title_by"], "Google")
 
+    def test_translation_is_cleaned_before_store_and_display(self):
+        """Google/MyMemory 偶尔回实体与包裹引号：清洗后再存缓存/上屏，别让 &amp; 白占屏宽。"""
+        items = [{"title": "Cold front to cool Hong Kong"}]
+        def gg(title, timeout):
+            return '  "香港&amp;九龙降温"  ', False
+        def mm(title, timeout):
+            self.fail("Google 已给出可靠译文，不该再调 MyMemory")
+        orig_g, orig_m = T._google, T._mymemory
+        T._google, T._mymemory = gg, mm
+        try:
+            T.enrich(items)
+        finally:
+            T._google, T._mymemory = orig_g, orig_m
+        self.assertEqual(items[0]["title_zh"], "香港&九龙降温")
+        with open(self.cache, encoding="utf-8") as f:
+            rec = json.load(f)
+        self.assertEqual(list(rec.values())[0]["zh"], "香港&九龙降温")
+
     def test_legacy_cache_string_still_works(self):
         """旧缓存是纯译文字符串，仍可读；只是没有通道名（前端回退「机器译文」）。"""
         items = [{"title": "Cold front to cool Hong Kong"}]
@@ -228,6 +246,24 @@ class TestRender(unittest.TestCase):
         screen = "\n".join(render._item_lines(it, True))
         self.assertIn("<description>译：金价飙升", screen)
         self.assertNotIn("MyMemory", screen)
+
+    def test_translation_precedes_english_tail(self):
+        """长英文标题 tail 非空时，顺序必须是「译：中文 → 英文余文 → 摘要」。"""
+        it = {"title": "Nvidia scandal was wildly overblown by reporters",
+              "title_zh": "英伟达丑闻被记者夸大", "summary": "市场避险情绪升温",
+              "link": URL_X, "ts": 1}
+        desc = [l for l in render._item_lines(it, True) if l.startswith("<description>")][0]
+        self.assertTrue(desc.startswith("<description>译：英伟达丑闻被记者夸大 "), desc)
+        self.assertLess(desc.index("译："), desc.index("reporters"))
+        self.assertLess(desc.index("reporters"), desc.index("市场避险情绪升温"))
+
+    def test_full_description_never_has_device_translation_prefix(self):
+        """完整版不传 lead：独立 <title_zh> 已在，正文不能再来一遍「译：」重复显示。"""
+        it = {"title": "Gold prices surge", "title_zh": "金价飙升",
+              "summary": "市场避险情绪升温", "link": URL_X, "ts": 1}
+        full = "\n".join(render._item_lines(it, False))
+        self.assertIn("<description>市场避险情绪升温</description>", full)
+        self.assertNotIn("译：", full)
 
     def test_translation_lead_is_not_truncated_away(self):
         """正文超长时从末尾截，前置译文必须保留（它才是给墨水屏看的那句）。"""

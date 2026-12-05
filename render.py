@@ -224,11 +224,12 @@ def dedupe(items):
 # 所以宽度抢不回来，改往下要空间：标题只放屏上显示得下的那 13 个字，
 # 余下的原文接进 <description>，让云端的正文区域接着排版。
 #
-# 这份设备版只做云端渲染照顾不到的四件事：
+# 这份设备版只做云端渲染照顾不到的五件事：
 #   1. 纯文本 —— 摘掉 emoji、箭头、几何图形、零宽字符（黑白墨水屏上它们是豆腐块或占位）；
 #   2. 标题截到屏宽 —— 不让云端从字中间硬切，切点由我们定；
 #   3. 余文入正文 —— 标题装不下的原文写进 description，字不丢；
-#   4. 字段极简 —— guid 用短哈希、去掉 atom:link/generator/ttl，云端解析更轻。
+#   4. 译文前置 —— 英文标题有可靠译文时，description 开头放「译：中文标题」；
+#   5. 字段极简 —— guid 用短哈希、去掉 atom:link/generator/ttl，云端解析更轻。
 # 全程只走 RSS 只读通路，不调用任何需要密钥的 API。
 #
 # 标题行收尾用这些标点更自然（只在需要回退时参考）。
@@ -510,7 +511,8 @@ def _item_lines(it, screen):
         head = title
         body = compose_body("", it.get("summary"), title, body_max=FEED_BODY_MAX)
 
-    # 译文单独成字段、只有完整版发：设备版是墨水屏单行，rotate_screen 不认它。
+    # 译文独立字段只发完整版：设备版不发射 <title_zh>，译文由正文首行的「译：」承载；
+    # Pi 的 rotate_screen 是从完整版 feed.xml 里读 title_zh 再渲染进设备版正文的。
     lines = ["<item>", "<title>%s</title>" % esc(head)] + _translation_lines(it, screen)
     # 设备版：标题装不下的余文 + 原 feed 摘要；完整版：原 feed 摘要
     if body:

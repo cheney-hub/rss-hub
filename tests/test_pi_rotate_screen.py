@@ -231,6 +231,23 @@ class TestMainRound(unittest.TestCase):
             "译：甲国通过新的预算法案"), "译文要排在正文最前面")
         self.assertTrue(os.path.isfile(RS.STATE))
 
+    def test_translation_precedes_english_tail_in_real_script(self):
+        """Pi 脚本端到端：长英文标题的余文必须排在译文之后，不能反过来。"""
+        with open(RS.FEED, "w", encoding="utf-8") as f:
+            f.write("""<?xml version="1.0"?><rss><channel>
+<link>https://FEED_HOST/rss/feed.xml</link>
+<item><title>Nvidia scandal was wildly overblown by reporters</title>
+<title_zh>英伟达丑闻被记者夸大</title_zh><title_by>Google</title_by>
+<link>http://host-x/1</link><description>市场避险情绪升温</description>
+<pubDate>Sat, 31 Oct 2026 01:05:00 GMT</pubDate>
+<source url="http://host-x/feed">彭博社</source></item>
+</channel></rss>""")
+        self.assertEqual(RS.main(), 0)
+        import xml.etree.ElementTree as ET
+        desc = ET.parse(RS.WRAP_OUT).getroot().findtext("./channel/item/description")
+        self.assertTrue(desc.startswith("译：英伟达丑闻被记者夸大 "), desc)
+        self.assertLess(desc.index("译："), desc.index("reporters"))
+
     def test_same_window_does_not_advance(self):
         """同一窗重复跑不推进：这是屏幕上「5 分钟换一条」而不是「每轮都换」的关键。"""
         RS.main()
