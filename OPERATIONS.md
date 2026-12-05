@@ -24,6 +24,24 @@ https://feed.quanwenrss.com/feed/cailianshe-roll.xml
 python3 build_feed.py 2>&1 | grep -E "^\[(失败|回退)\]"
 ```
 
+**加源前必须做「入池模拟」**（2026-12-05 的教训）：120 池由各源最新 5 条按时间倒序截取，
+池跨度实测约 9～10 小时——低更新频率源即使 HTTP 200、RSS 有效，最新 5 条也可能全部旧于
+池门槛而被裁掉。加源前先取最新 5 条 pubDate，与当前池最旧条目比较，**少于 3 条能进池就别加**；
+上线后查构建日志与 `feed.xml` 的 `<source>`，看该源**实际入池条数**，连续多日 0 条视同无效源下线。
+只看抓取成功会误判——实测澎湃健康、光明健康等 19 个健康源都是 0/5。
+
+**改源数的连带同步**（漏一处线上就是旧文案）：
+
+- `README.md` 的订阅源 / 单轮耗时 / 每轮 / 每源上限 4 处；`docs/reader.html` 的页首与 JS 两处。
+- Pi 上 `/home/user/rss-hub/docs/reader.html`（源文件）与 `/dev/shm/rss-hub/reader.html`
+  （内存盘，`/rss` 别名实际读这里）都要覆盖，否则 `moreaix.com/rss/reader.html` 一直显示旧数字。
+  本机 `scp` 可能被安全钩子拦，改用 `ssh ... 'cat > 目标路径' < docs/reader.html`，写完比对 sha256。
+- 若增删的是**带备用地址**的源，同步 `tests/test_feed_fallback.py` 的备用源数量断言与用例名。
+
+push 后 GitHub 侧约 30 秒生效；Pi 的 `feeds_sync` 从 raw 拉清单，raw CDN 缓存 ≤5 分钟，
+要等缓存过期再加一个 5 分钟构建节拍（实测最坏约 10 分钟）才看到新源数。
+期间不要手动 scp 清单覆盖——下一轮会被 raw 拉回旧版。
+
 ### 改源名
 
 改地址上方那行注释即可。注释会写成 `<source>`，括号里的备注会被自动剥掉，别把重要信息放括号里。
