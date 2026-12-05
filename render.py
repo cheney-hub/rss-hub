@@ -463,6 +463,17 @@ def _channel_lines(feed_url, channel_title, description, screen):
     return lines
 
 
+def _translation_lines(it, screen):
+    """机器译文字段：完整版才发，原文 <title> 一个字不动（guid / 去重 / 轮播靠它）。"""
+    if screen or not it.get("title_zh"):
+        return []
+    lines = ["<title_zh>%s</title_zh>" % esc(it["title_zh"])]
+    # 通道名让前端标注显示实际翻译来源（Google译文 / MyMemory译文）；旧产物没有就不发。
+    if it.get("title_by"):
+        lines.append("<title_by>%s</title_by>" % esc(it["title_by"]))
+    return lines
+
+
 def _item_lines(it, screen):
     """一个 <item> 的字段。两种版本的差别集中在这里，一眼能对照。
 
@@ -481,12 +492,8 @@ def _item_lines(it, screen):
         head = title
         body = compose_body("", it.get("summary"), title, body_max=FEED_BODY_MAX)
 
-    lines = ["<item>", "<title>%s</title>" % esc(head)]
-    # 机器译文单独一个字段，绝不动 <title>（它是 guid / 去重 / 轮播的键，改了就乱）。
-    # 只有完整版发：设备版是墨水屏单行，空间有限且 rotate_screen 不认这个字段。
-    # 前端 reader 读到它才显示小字「机器译文」，没有就只显示原文，行为与从前一致。
-    if not screen and it.get("title_zh"):
-        lines.append("<title_zh>%s</title_zh>" % esc(it["title_zh"]))
+    # 译文单独成字段、只有完整版发：设备版是墨水屏单行，rotate_screen 不认它。
+    lines = ["<item>", "<title>%s</title>" % esc(head)] + _translation_lines(it, screen)
     # 设备版：标题装不下的余文 + 原 feed 摘要；完整版：原 feed 摘要
     if body:
         lines.append("<description>%s</description>" % esc(body))

@@ -74,7 +74,8 @@ class TestEnrich(unittest.TestCase):
         calls = []
         def fake(title, timeout=None):
             calls.append(title)
-            return answers.get(title, ""), False
+            dst = answers.get(title, "")
+            return dst, ("Google" if dst else ""), False
         orig = T.translate_one
         T.translate_one = fake
         try:
@@ -84,6 +85,7 @@ class TestEnrich(unittest.TestCase):
         self.assertEqual(filled, 1)
         self.assertEqual(failed, 0)
         self.assertEqual(items[0]["title_zh"], "万斯是英伟达丑闻的真正输家")
+        self.assertEqual(items[0]["title_by"], "Google")
         self.assertNotIn("title_zh", items[1])   # 中文源不翻
         self.assertNotIn("title_zh", items[2])   # 拒答不写
         self.assertEqual(len(calls), 2)
@@ -92,7 +94,7 @@ class TestEnrich(unittest.TestCase):
         items = [{"title": "Cold front to cool Hong Kong"}]
         key = hashlib.sha1(items[0]["title"].encode("utf-8")).hexdigest()[:20]
         with open(self.cache, "w", encoding="utf-8") as f:
-            json.dump({key: "已缓存译文"}, f)
+            json.dump({key: {"zh": "已缓存译文", "by": "Google"}}, f)
         def boom(*a, **kw):
             self.fail("命中缓存却仍发起请求")
         orig = T.translate_one
@@ -103,13 +105,30 @@ class TestEnrich(unittest.TestCase):
             T.translate_one = orig
         self.assertEqual((filled, failed), (1, 0))
         self.assertEqual(items[0]["title_zh"], "已缓存译文")
+        self.assertEqual(items[0]["title_by"], "Google")
+
+    def test_legacy_cache_string_still_works(self):
+        """旧缓存是纯译文字符串，仍可读；只是没有通道名（前端回退「机器译文」）。"""
+        items = [{"title": "Cold front to cool Hong Kong"}]
+        key = hashlib.sha1(items[0]["title"].encode("utf-8")).hexdigest()[:20]
+        with open(self.cache, "w", encoding="utf-8") as f:
+            json.dump({key: "旧版译文"}, f)
+        orig = T.translate_one
+        T.translate_one = lambda *a, **kw: self.fail("命中缓存却仍发起请求")
+        try:
+            filled, failed = T.enrich(items)
+        finally:
+            T.translate_one = orig
+        self.assertEqual((filled, failed), (1, 0))
+        self.assertEqual(items[0]["title_zh"], "旧版译文")
+        self.assertNotIn("title_by", items[0])
 
     def test_failure_is_silent_and_cached(self):
         items = [{"title": "Vance Is the Real Loser of the Nvidia Scandal"}]
         calls = []
         def err(title, timeout=None):
             calls.append(title)
-            return "", True
+            return "", "", True
         orig = T.translate_one
         T.translate_one = err
         try:
@@ -120,7 +139,7 @@ class TestEnrich(unittest.TestCase):
         self.assertNotIn("title_zh", items[0])
         # 失败也写缓存，避免下一轮再试双通道浪费时间
         with open(self.cache, encoding="utf-8") as f:
-            self.assertEqual(list(json.load(f).values()), [""])
+            self.assertEqual(list(json.load(f).values()), [{"zh": "", "by": ""}])
 
 
 class TestFallback(unittest.TestCase):
@@ -134,7 +153,7 @@ class TestFallback(unittest.TestCase):
         orig_mm, orig_gg = T._mymemory, T._google
         T._mymemory, T._google = mm, gg
         try:
-            self.assertEqual(T.translate_one(title), ("万斯是英伟达丑闻的真正输家", False))
+            self.assertEqual(T.translate_one(title), ("万斯是英伟达丑闻的真正输家", "MyMemory", False))
         finally:
             T._mymemory, T._google = orig_mm, orig_gg
 
@@ -148,7 +167,7 @@ class TestFallback(unittest.TestCase):
         orig_mm, orig_gg = T._mymemory, T._google
         T._mymemory, T._google = mm, gg
         try:
-            self.assertEqual(T.translate_one(title), ("", True))
+            self.assertEqual(T.translate_one(title), ("", "", True))
         finally:
             T._mymemory, T._google = orig_mm, orig_gg
 
@@ -162,7 +181,7 @@ class TestFallback(unittest.TestCase):
         orig_mm, orig_gg = T._mymemory, T._google
         T._mymemory, T._google = mm, gg
         try:
-            self.assertEqual(T.translate_one(title), ("冷锋将让香港降温", False))
+            self.assertEqual(T.translate_one(title), ("冷锋将让香港降温", "Google", False))
         finally:
             T._mymemory, T._google = orig_mm, orig_gg
 
@@ -178,9 +197,18 @@ class TestRender(unittest.TestCase):
         self.assertIn("<title>Gold prices surge</title>", full)
         self.assertNotIn("title_zh", screen)   # 墨水屏不显示
 
+    def test_title_by_in_full_not_in_screen(self):
+        it = {"title": "Gold prices surge", "title_zh": "金价飙升", "title_by": "Google",
+              "link": URL_X, "src": URL_FEED, "ts": 1}
+        full = "\n".join(render._item_lines(it, False))
+        screen = "\n".join(render._item_lines(it, True))
+        self.assertIn("<title_by>Google</title_by>", full)
+        self.assertNotIn("title_by", screen)
+
     def test_no_title_zh_no_field(self):
-        it = {"title": "Gold prices surge", "link": URL_X}
+        it = {"title": "Gold prices surge", "link": URL_X, "title_by": "Google"}
         self.assertNotIn("title_zh", "\n".join(render._item_lines(it, False)))
+        self.assertNotIn("title_by", "\n".join(render._item_lines(it, False)))
 
 
 if __name__ == "__main__":

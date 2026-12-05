@@ -203,6 +203,7 @@ def load_items(feed_path):
             # 机器译文：reader「全天缓存」视图的小字标注用。字段在 feed.xml 里独立成
             # <title_zh>，原文标题仍是去重/匹配的键，译文只作显示，不参与任何匹配。
             "title_zh": (it.findtext("title_zh") or "").strip(),
+            "title_by": (it.findtext("title_by") or "").strip(),
             "link": link,
             "source": source or "未知来源",
             "summary": summary,

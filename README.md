@@ -1,6 +1,6 @@
 # rss-hub · RSS 聚合头条
 
-> 当前版本 **v1.22.0**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
+> 当前版本 **v1.23.0**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
 >
 > **专为 [Dot (Quote/0)](https://dot.mindreset.tech/docs/quote_0) 墨水屏设备开发**——
 > 一款基于 ESP32-C3 的 2.13 寸黑白墨水屏桌面设备。输出按它的真实显示链路做过专门适配：
@@ -120,14 +120,14 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── audit_source_dates.py   # 源时间戳体检：逐个源量它的发布时间能不能信
 │   ├── gate_contracts.py        # 跨文件契约：版本 / workflow 调参 / timer 节拍 / 用例数 ↔ 文档 / 快照目录
 │   └── sim_rotate.py            # 24 小时轮播仿真（新鲜度 / 覆盖率 / 名次 / 落后片数）
-├── tests/                   # 495 个用例，零依赖、不联网（数量由门禁核对，别手改）
+├── tests/                   # 497 个用例，零依赖、不联网（数量由门禁核对，别手改）
 │   ├── test_arrival.py      #   27 例：时间不可信的排序修正（失真源 + 无源时间 + 未来时间三类，谁算「首次见到」、记忆链不断、污染首见丢弃）
 │   ├── test_audit_source_dates.py # 14 例：源时间戳体检判据（共用时钟 / 逐条改时间 / 未来时间 / 时钟偏差容忍）
 │   ├── test_core.py         #   58 例：抓取与序列化的核心行为（清洗、去重、解析、轮播稳态、workflow 参数契约）
 │   ├── test_feed_fallback.py #    5 例：公共源备用实例（feeds.txt 连续地址解析、主挂切备、src 统一主地址）
 │   ├── test_feeds_sync.py   #   14 例：清单同步容错（拉不到/不是清单/写不进/写后权限不能被收窄）
 │   ├── test_title_layout.py #   11 例：屏幕宽度折算与标题切点（数字不分家、不留行尾逗号）
-│   ├── test_title_translate.py # 11 例：英文标题机器译文（纯英文判定、可靠性五判据、Google→MyMemory 双通道降级、缓存、渲染进完整版不进设备版）
+│   ├── test_title_translate.py # 13 例：英文标题机器译文（纯英文判定、可靠性五判据、Google→MyMemory 双通道降级、缓存含旧格式兼容、title_by 通道透出、渲染进完整版不进设备版）
 │   ├── test_rotate_edge.py  #   39 例：轮播边界（时钟错乱、池子挤兑、参数极值、屏显串防连播）
 │   ├── test_gate.py         #   65 例：门禁自身的正反用例（检查项必须能红，否则等于没有）
 ├── test_hardening.py    #   14 例：加固点回归（编码声明不可信、环境变量空串不崩、极端时间戳、清单超限不截断）
@@ -168,9 +168,10 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
      只多出一类误并，所以维持 8）。数字必须留着：「30日上涨」和「31日上涨」是两条新闻。
 5. 某源这轮抓不到：立即重试一次 → 仍失败就用上一份 `feed.xml` 里该源的条目顶上（保留原 `pubDate`，
    排序位置不变），单源抖动不会让整份 feed 少一条。
-6. **纯英文标题**（当前约 10/120 条）补一条机器译文，放 `<title_zh>` 字段、reader 小字显示「机器译文」，
-   原文标题一字不动。Google（translate-pa）主、MyMemory 兜底，都免 key；译文不可靠（拒答、回显、
-   无中文、超长）就只显示原文。按标题缓存到 tmpfs，同标题只翻一次。
+6. **纯英文标题**（当前约 10/120 条）补一条机器译文，放 `<title_zh>` 字段、reader 小字显示；
+   `<title_by>` 记录实际来源（Google / MyMemory），标注显示「Google译文」/「MyMemory译文」，
+   老产物无来源时回退「机器译文」。原文标题一字不动。Google（translate-pa）主、MyMemory 兜底，
+   都免 key；译文不可靠（拒答、回显、无中文、超长）就只显示原文。按标题缓存到 tmpfs，同标题只翻一次。
 7. 每天把 `docs/feed.xml` 备份提交一次（判断依据是「最后一次提交是不是今天」，当天第一档跑起来的那轮负责提交）：
    仓库里的 feed 只是镜像，权威副本是 Pages 上那份，备份只为 Pages 挂了还能从 git 取回；
    一天一条，历史不会被高频发布刷屏。
@@ -385,7 +386,7 @@ python3 build_feed.py
 改动代码前后跑这三条，全绿再提交（完整标准见 [CODE_REVIEW.md](CODE_REVIEW.md)）：
 
 ```bash
-python3 -m unittest discover -s tests -v    # 单测：495 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检）
+python3 -m unittest discover -s tests -v    # 单测：497 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检）
 python3 tools/review_check.py               # 审查门禁：文件/函数超限、裸 except、生成物漂移、文档脱节、版本号
 python3 tools/check_secrets.py              # 凭据扫描
 ```
@@ -433,7 +434,7 @@ python3 tools/golden_snapshot.py --write    # 更新基线
 | 位置 | 怎么看 |
 |---|---|
 | 当前版本 | [version.py](version.py) 的 `__version__`，本页顶部与两个页面页脚同步显示 |
-| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.22.0` |
+| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.23.0` |
 | 线上 | `curl -s https://cheney-hub.github.io/rss-hub/feed.xml \| grep generator` |
 | 历史 | [CHANGELOG.md](CHANGELOG.md) |
 

@@ -187,8 +187,8 @@
   .time{color:var(--sub);font-size:11.5px;white-space:nowrap;flex:none}
   .title{font-size:16px;font-weight:650;line-height:1.45;color:var(--text);text-decoration:none;display:block}
   .title:hover{color:var(--accent)}
-  /* 机器译文：小字、强调用色；标注常规字重，译文正文粗体，与原文标题区分。无 title_zh 时整行不出现。 */
-  .title-zh{font-size:12.5px;font-weight:600;line-height:1.5;color:var(--accent);margin:4px 0 0;word-break:break-word}
+  /* 机器译文：小字；标注常规字重+强调色，译文正文只加粗、用默认文字色。无 title_zh 时整行不出现。 */
+  .title-zh{font-size:12.5px;font-weight:600;line-height:1.5;color:var(--text);margin:4px 0 0;word-break:break-word}
   .title-zh b{font-weight:400;color:var(--accent);margin-right:4px}
   .excerpt{color:var(--sub);font-size:13px;line-height:1.6;margin:6px 0 0;
            display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -302,7 +302,7 @@
   <a href="./subscribe.html">用 iPhone 订阅</a> ·
   <a href="https://moreaix.com/rss/ai-digest.html">AI 精选</a> ·
   <a href="https://github.com/cheney-hub/rss-hub">源码仓库</a>
-  <div class="v">rss-hub v1.22.0 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
+  <div class="v">rss-hub v1.23.0 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
 </footer>
 
 <script>
@@ -369,13 +369,14 @@ function makeRow(it){
   return art;
 }
 
-// 只在有 title_zh 时加一行小字译文；textContent 拼装，不碰 innerHTML。
+// 只在有 title_zh 时加一行小字译文；标注显示实际翻译来源（Google译文 / MyMemory译文），
+// 老产物没带来源时回退「机器译文」。textContent 拼装，不碰 innerHTML。
 function appendTranslation(art, it){
   if(!it.titleZh) return;
   const p = document.createElement('p');
   p.className = 'title-zh';
   const tag = document.createElement('b');
-  tag.textContent = '机器译文';
+  tag.textContent = it.titleBy ? it.titleBy + '译文' : '机器译文';
   p.appendChild(tag);
   p.appendChild(document.createTextNode(it.titleZh));
   art.appendChild(p);
@@ -481,6 +482,7 @@ function parseFeed(txt, preserve){
   ALL_ITEMS = items.map(it => ({
     title: it.querySelector('title')?.textContent || '',
     titleZh: (it.querySelector('title_zh')?.textContent || '').trim(),
+    titleBy: (it.querySelector('title_by')?.textContent || '').trim(),
     link:  (it.querySelector('link')?.textContent || '').trim(),
     source:(it.querySelector('source')?.textContent || '').trim(),
     desc:  (it.querySelector('description')?.textContent || '').trim(),
@@ -496,6 +498,7 @@ function toItem(it){
   return {
     title: it.title || '',
     titleZh: (it.title_zh || '').trim(),
+    titleBy: (it.title_by || '').trim(),
     link:  (it.link || '').trim(),
     source:(it.source || '').trim() || '未知来源',
     desc:  (it.summary || '').trim(),
@@ -519,6 +522,7 @@ function loadAccum(preserve){
         items.push({
           title: it.querySelector('title')?.textContent || '',
           titleZh: (it.querySelector('title_zh')?.textContent || '').trim(),
+          titleBy: (it.querySelector('title_by')?.textContent || '').trim(),
           link: link,
           source: (it.querySelector('source')?.textContent || '').trim() || '未知来源',
           desc: (it.querySelector('description')?.textContent || '').trim(),

@@ -37,6 +37,7 @@
 判定失败不记错、不重试：宁可不显示，也不显示一条错的 —— 标题是读者第一眼看到的东西。
 
 缓存：按标题原文做 key（sha1 前 20 位），落在 tmpfs（/dev/shm/rss-hub/title-translations.json），
+value 是 {"zh":译文,"by":通道名}；旧版纯字符串 value 仍可读（无通道名，标注不带翻译者）。
 文件坏了/不可写都当没有，不影响本轮。容量软上限裁剪，避免长期无限增长。
 """
 import hashlib
@@ -174,22 +175,32 @@ def _google(title, timeout):
 def translate_one(title, timeout=ITEM_TIMEOUT):
     """翻一条：Google 主 → 没拿到可靠译文转 MyMemory → 仍失败维持原文。
 
-    返回 (可靠译文 or "", 是否两条通道都网络失败)。「没拿到可靠译文」包括：网络失败、
-    HTTP 错误、拒答、回显原文等 —— 这些情况都值得再试另一条通道。
+    返回 (可靠译文 or "", 通道名 or "", 是否两条通道都网络失败)。通道名让前端在
+    「机器译文」标注里显示实际翻译者（Google / MyMemory），失败时为空。
+    「没拿到可靠译文」包括：网络失败、HTTP 错误、拒答、回显原文等 —— 这些情况都值得再试另一条通道。
     """
     gdst, gerr = _google(title, timeout)
     if gdst:
-        return gdst, False
+        return gdst, "Google", False
     mdst, merr = _mymemory(title, timeout)
     # failed 只在「两条通道都网络失败」时为真，供日志如实统计；
     # 拒答/回显这类「拿到了但不可靠」不算网络失败，只是没译文。
-    return mdst, gerr and merr
+    return mdst, ("MyMemory" if mdst else ""), gerr and merr
+
+
+def _cache_get(rec):
+    """读一条缓存：新格式 {"zh":译文,"by":通道}，旧格式是纯译文字符串（无通道名）。"""
+    if isinstance(rec, str):
+        return rec, ""
+    if isinstance(rec, dict):
+        return rec.get("zh", ""), rec.get("by", "")
+    return "", ""
 
 
 def enrich(items, api_key=None, base=None, model=None, now=None):
-    """给 items 里的纯英文标题补 `title_zh`（原地）；返回 (补了几条, 网络失败几次)。
+    """给 items 里的纯英文标题补 `title_zh` / `title_by`（原地）；返回 (补了几条, 网络失败几次)。
 
-    api_key/base/model 三个参数保留只为兼容调用方，MyMemory 不用它们。
+    api_key/base/model 三个参数保留只为兼容调用方，两个通道都不用它们。
     超时就停：整轮预算用尽后剩余条目保持原文，下次构建缓存已热的会跳过、逐步补上。
     """
     cache = load_cache()
@@ -201,19 +212,24 @@ def enrich(items, api_key=None, base=None, model=None, now=None):
             continue
         k = hashlib.sha1(title.encode("utf-8")).hexdigest()[:20]
         if k in cache:
-            dst = cache[k]
+            dst, by = _cache_get(cache[k])
             if dst:
                 it["title_zh"] = dst
+                if by:
+                    it["title_by"] = by
                 filled += 1
             continue
         if time.time() >= deadline:
             break
-        dst, err = translate_one(title)
+        dst, by, err = translate_one(title)
         failed += 1 if err else 0
         if dst:
             it["title_zh"] = dst
+            if by:
+                it["title_by"] = by
             filled += 1
         if len(cache) < CACHE_MAX:
-            cache[k] = dst         # 失败也缓存空串，避免每轮都重试同一条问题标题
+            # 失败也缓存空串，避免每轮都重试同一条问题标题
+            cache[k] = {"zh": dst, "by": by}
     save_cache(cache)
     return filled, failed

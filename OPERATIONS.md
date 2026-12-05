@@ -1,6 +1,6 @@
 # 运维手册
 
-当前版本 **v1.22.0**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
+当前版本 **v1.23.0**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
 
 ## 日常操作
 
@@ -91,7 +91,7 @@ python3 tools/gen_minute_workflow.py 13
 | `AI_ACCUM_PATH` | `/dev/shm/rss-hub/ai-accum.json` | **只有树莓派**：当日滚动池落盘路径（tmpfs，不写 SD），按本地零点重置；现在由 `rss-build` 每 5 分钟（白天）/ 每小时（夜间）经 `accum_update.py`（`ExecStartPost`）持续把最新 120 条并进去、按标题去重，reader 的「全天缓存」视图即读它；`ai_digest.main()` 仍并一次作兜底。AI 从「今天见过的全部条目」而非仅当前 120 快照里挑 |
 | `AI_ACCUM_CAP` | `0` | **只有树莓派**：当日滚动池的**存储**上限。`0` = 不限（默认）：tmpfs 廉价，且池子按本地零点重置、一天去重头条总量有限，内存可忽略；设正整数即变回硬上限（超出丢最旧，安全旋钮不丢）。存储与送选分离：真正送 AI 的条数由 `AI_PROMPT_TOKEN_BUDGET` 决定，调大存储不会顶爆 8B 上下文 |
 | `AI_PROMPT_TOKEN_BUDGET` | `30000` | **只有树莓派**：送选 token 预算——从滚动池按「最新在前」截取前缀送 AI，每条估 150 token、固定开销 500，30000 约可送 196 条；超出真机验证过的 120 条包线，若 CF 端上下文不足会走兜底保留上一期页面（安全失败） |
-| `TITLE_CACHE` | `/dev/shm/rss-hub/title-translations.json` | 英文标题机器译文的缓存路径（tmpfs，不写 SD）。按标题 sha1 存译文，同一条只翻一次；Google（translate-pa）主、MyMemory 兜底都免 key。文件坏/不可写都当空，不影响构建。改路径要同步 `title_translate._cache_path()` 的默认值（门禁核对） |
+| `TITLE_CACHE` | `/dev/shm/rss-hub/title-translations.json` | 英文标题机器译文的缓存路径（tmpfs，不写 SD）。按标题 sha1 存 `{"zh":译文,"by":通道}`，同一条只翻一次；旧版纯字符串 value 仍可读（无通道名，标注回退「机器译文」）。Google（translate-pa）主、MyMemory 兜底都免 key。文件坏/不可写都当空，不影响构建。改路径要同步 `title_translate._cache_path()` 的默认值（门禁核对） |
 
 
 设备版还自动做了三件事，不用配：标题转纯文本（emoji / 箭头 / 零宽字符全摘掉）、
