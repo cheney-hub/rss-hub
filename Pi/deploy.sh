@@ -4,8 +4,8 @@
 # 上传什么：
 #   serve.py / rotate_screen.py / journal_snapshot.py / ai_digest.py / accum_update.py
 #                                                     → ${PI_USER}/pi-pipeline/
-#   build_feed.py / render.py / rotate.py / version.py / feeds_sync.py / arrival.py
-#                                                     → ${HUB_ROOT}（根目录的引擎）
+#   build_feed.py / render.py / rotate.py / version.py / feeds_sync.py /
+#   arrival.py / title_translate.py                   → ${HUB_ROOT}（根目录的引擎）
 #   services/*.service / *.path / *.timer             → /etc/systemd/system/（经 /tmp 中转）
 # **不管 Kindle**：那个是自己独立的一套（board.sh 跑在设备上、两个渲染器虽机身同名但
 # 由 kindle/deploy.sh 负责），本脚本不再上传它，也不安装 kindle-screen.* 那两个单元
@@ -82,7 +82,7 @@ echo "==> 目标 ${PI_USER}@${PI_HOST}"
 "${SSH[@]}" "python3 -V && mkdir -p '${REMOTE_DIR}' '${FEED_ROOT}' '${SITE_DIR}' && echo paths-ok"
 
 echo "==> 上传引擎代码（根目录那几个文件）"
-for f in build_feed.py render.py rotate.py version.py feeds_sync.py arrival.py; do
+for f in build_feed.py render.py rotate.py version.py feeds_sync.py arrival.py title_translate.py; do
     "${SCP[@]}" "${HERE}/../${f}" "${PI_USER}@${PI_HOST}:${HUB_ROOT}/${f}"
 done
 

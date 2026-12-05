@@ -89,6 +89,8 @@ from datetime import datetime, timedelta, timezone
 
 # 清单同步住在 feeds_sync.py：Pi 上那份 feeds.txt 是仓库的副本，每轮构建前要对齐一次。
 import feeds_sync
+# 英文标题的机器译文住在 title_translate.py：只加 title_zh 字段，不改原标题。
+import title_translate
 # 时间戳失真源的排序时间修正住在 arrival.py（整份 feed 共用一个时间戳的那种源），
 # 本文件只在排序前调一次。
 import arrival
@@ -812,6 +814,12 @@ def _one_round(entries):
     items, stats = run_once(entries, prev_items)
     if not items:
         return None, "", stats, time.time() - t0
+    # 纯英文标题补机器译文（只加 title_zh 字段，原文/guid 不动）。
+    # 无 key（CI）或任何失败都静默跳过；这一步不能影响 feed 主流程。
+    filled, tfail = title_translate.enrich(items)
+    stats["title_zh"] = filled
+    if tfail:
+        stats["title_zh_fail"] = tfail
     pool = items[:ROTATE_POOL_MAX] if ROTATE_POOL_MAX else items
     state = load_rotate_state(ROTATE_STATE, _rotate_url(), UA)
     pick, state, note = rotate_pick(pool, state)
@@ -859,6 +867,11 @@ def _log_round(rounds, pick, note, stats, elapsed):
     if stats.get("no_time"):
         print("       其中 %d 条源时间异常（无时间/未来时间），以首次获取时间记录并标记"
               % stats["no_time"])
+    if stats.get("title_zh"):
+        print("       其中 %d 条英文标题补了机器译文%s"
+              % (stats["title_zh"],
+                 "（%d 条请求失败，维持原文）" % stats["title_zh_fail"]
+                 if stats.get("title_zh_fail") else ""))
     print("        上屏：%s ｜ %s"
           % (note, (pick.get("title") or "")[:36] if pick else "（设备版保持上一版）"))
 

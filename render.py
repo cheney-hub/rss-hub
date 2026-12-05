@@ -482,6 +482,11 @@ def _item_lines(it, screen):
         body = compose_body("", it.get("summary"), title, body_max=FEED_BODY_MAX)
 
     lines = ["<item>", "<title>%s</title>" % esc(head)]
+    # 机器译文单独一个字段，绝不动 <title>（它是 guid / 去重 / 轮播的键，改了就乱）。
+    # 只有完整版发：设备版是墨水屏单行，空间有限且 rotate_screen 不认这个字段。
+    # 前端 reader 读到它才显示小字「机器译文」，没有就只显示原文，行为与从前一致。
+    if not screen and it.get("title_zh"):
+        lines.append("<title_zh>%s</title_zh>" % esc(it["title_zh"]))
     # 设备版：标题装不下的余文 + 原 feed 摘要；完整版：原 feed 摘要
     if body:
         lines.append("<description>%s</description>" % esc(body))
