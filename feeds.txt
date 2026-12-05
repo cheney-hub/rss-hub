@@ -30,10 +30,6 @@ https://feeds.bbci.co.uk/zhongwen/trad/rss.xml
 # 纽约时报·国际纵览（官方，中文）
 https://cn.nytimes.com/rss.html
 
-# FT中文网·最新（官方）
-https://www.ftchinese.com/rss/news
-https://feed.quanwenrss.com/feed/ftchinese-all.xml  # 备用实例：官方源超时走 quanwenrss 镜像
-
 # 德国之声·中文（官方）
 https://rss.dw.com/xml/rss-chi-all
 
@@ -121,9 +117,6 @@ https://rsshub.rssforever.com/cctv/world  # 备用实例：rssforever 实测 0/3
 
 # 人民日报·人民网评（官方无 RSS，评论为主）
 https://feed.quanwenrss.com/feed/people-pinglun.xml
-
-# 光明日报·版面（与下面「光明网·热点」是两个口径：报纸正文 vs 网站热点）
-https://feed.quanwenrss.com/feed/gmw-gmrb.xml
 
 # 求是（党中央机关刊）·要闻
 https://feed.quanwenrss.com/feed/qiushi-yw.xml
