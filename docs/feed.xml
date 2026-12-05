@@ -4,7 +4,7 @@
 <title>RSS 聚合头条</title>
 <link>https://cheney-hub.github.io/rss-hub/feed.xml</link>
 <atom:link href="https://cheney-hub.github.io/rss-hub/feed.xml" rel="self" type="application/rss+xml"/>
-<description>多源 RSS 头条聚合，按发布时间倒序（源 62 个）</description>
+<description>多源 RSS 头条聚合，按发布时间倒序（源 64 个）</description>
 <language>zh-CN</language>
 <copyright>内容版权归各来源媒体，本站仅聚合标题与摘要，原文以各条 link 为准</copyright>
 <lastBuildDate>Thu, 05 Nov 2026 14:38:31 +0000</lastBuildDate>
