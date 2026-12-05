@@ -217,22 +217,23 @@ class TestRender(unittest.TestCase):
               "src": URL_FEED, "src_name": "彭博社", "ts": 1}
         screen = "\n".join(render._item_lines(it, True))
         self.assertIn("<title>Gold prices surge</title>", screen)
-        self.assertIn("<description>Google译文：金价飙升", screen)
+        self.assertIn("<description>译：金价飙升", screen)
         self.assertNotIn("title_zh", screen)
         self.assertNotIn("title_by", screen)
 
-    def test_screen_without_channel_says_machine_translation(self):
-        """老产物没带 title_by 时标注回退「机器译文」，不能凭空编一个通道名。"""
-        it = {"title": "Gold prices surge", "title_zh": "金价飙升",
+    def test_screen_label_has_no_channel_name(self):
+        """墨水屏标注固定「译：」，不把 Google/MyMemory 塞进 90 全角的正文位。"""
+        it = {"title": "Gold prices surge", "title_zh": "金价飙升", "title_by": "MyMemory",
               "summary": "摘要", "link": URL_X, "ts": 1}
         screen = "\n".join(render._item_lines(it, True))
-        self.assertIn("<description>机器译文：金价飙升", screen)
+        self.assertIn("<description>译：金价飙升", screen)
+        self.assertNotIn("MyMemory", screen)
 
     def test_translation_lead_is_not_truncated_away(self):
         """正文超长时从末尾截，前置译文必须保留（它才是给墨水屏看的那句）。"""
         body = render.compose_body("", "很长的摘要" * 40, "title", body_max=12,
-                                   lead="Google译文：金价飙升")
-        self.assertTrue(body.startswith("Google译文：金价飙升"))
+                                   lead="译：金价飙升")
+        self.assertTrue(body.startswith("译：金价飙升"))
         self.assertTrue(body.endswith("…"))
 
 

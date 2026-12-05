@@ -1,6 +1,6 @@
 # 运维手册
 
-当前版本 **v1.24.0**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
+当前版本 **v1.25.0**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
 
 ## 日常操作
 
@@ -96,8 +96,8 @@ python3 tools/gen_minute_workflow.py 13
 
 设备版还自动做了四件事，不用配：标题转纯文本（emoji / 箭头 / 零宽字符全摘掉）、
 标题超宽时把余下原文搬进 `<description>`（一个字都不丢）、
-**纯英文标题有可靠译文时在 `<description>` 最前面放「Google译文：中文标题」（无通道名时「机器译文：」），
-原文 `<title>` 不动，Dot 云端只认这两个字段所以译文只能这样上屏**、
+**纯英文标题有可靠译文时在 `<description>` 最前面放「译：中文标题」（标注只用一个字省屏宽，
+通道名仍留在 `<title_by>` 供网页版显示），原文 `<title>` 不动，Dot 云端只认这两个字段所以译文只能这样上屏**、
 字段极简（guid 短哈希、去掉 `atom:link`/`generator`/`ttl`，同条数下体积约 −22%，仍完全合法）。
 
 完整版（给电脑 / 手机阅读器）的正文取原 feed 的 `description` / `content:encoded` 摘要，

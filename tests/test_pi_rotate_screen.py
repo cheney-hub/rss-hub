@@ -77,7 +77,7 @@ class TestParseFeedXml(unittest.TestCase):
         self.assertEqual(items[0]["src"], "http://host-a/feed")
         self.assertEqual(items[0]["summary"], "摘要甲")
         self.assertEqual(items[0]["title_zh"], "甲国通过新的预算法案")
-        self.assertEqual(items[0]["title_by"], "Google")
+        self.assertNotIn("title_by", items[0])   # 通道名只给网页版，设备版不解析
 
     def test_missing_source_does_not_crash(self):
         """<source> 缺了要给空串，不能报 KeyError / AttributeError——一个字段缺失不该让整份 feed 解析失败。"""
@@ -228,7 +228,7 @@ class TestMainRound(unittest.TestCase):
         self.assertEqual(root.findtext("./channel/item/title"), "Budget bill passes",
                          "这一窗应当上屏池子里最新的一条")
         self.assertTrue(root.findtext("./channel/item/description").startswith(
-            "Google译文：甲国通过新的预算法案"), "译文要排在正文最前面")
+            "译：甲国通过新的预算法案"), "译文要排在正文最前面")
         self.assertTrue(os.path.isfile(RS.STATE))
 
     def test_same_window_does_not_advance(self):

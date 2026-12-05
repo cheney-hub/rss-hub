@@ -480,16 +480,15 @@ def _translation_lines(it, screen):
 
 
 def _device_translation(it):
-    """设备版正文首行：英文标题的机器译文 + 实际通道，没译文就返回空串。
+    """设备版正文首行：英文标题的机器译文，没译文就返回空串。
 
     Dot 云端只认 <title> 与 <description>，独立的 <title_zh> 字段在墨水屏上看不见；
     原文 <title> 又不能动（guid / 去重 / 已播标记都靠它），所以译文放进正文最前面。
+    墨水屏只有 90 全角正文位，标注只写「译：」不写通道名（网页版仍带 Google/MyMemory）；
+    标注只用一个「译」字省屏宽；通道名留在 feed.xml 的 <title_by> 里，需要时仍可查。
     """
     zh = plain_text(it.get("title_zh") or "")
-    if not zh:
-        return ""
-    by = plain_text(it.get("title_by") or "")
-    return "%s译文：%s" % (by or "机器", zh)
+    return ("译：%s" % zh) if zh else ""
 
 
 def _item_lines(it, screen):

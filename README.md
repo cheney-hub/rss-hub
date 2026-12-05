@@ -1,6 +1,6 @@
 # rss-hub · RSS 聚合头条
 
-> 当前版本 **v1.24.0**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
+> 当前版本 **v1.25.0**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
 >
 > **专为 [Dot (Quote/0)](https://dot.mindreset.tech/docs/quote_0) 墨水屏设备开发**——
 > 一款基于 ESP32-C3 的 2.13 寸黑白墨水屏桌面设备。输出按它的真实显示链路做过专门适配：
@@ -172,7 +172,8 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
    `<title_by>` 记录实际来源（Google / MyMemory），标注显示「Google译文」/「MyMemory译文」，
    老产物无来源时回退「机器译文」。原文标题一字不动。Google（translate-pa）主、MyMemory 兜底，
    都免 key；译文不可靠（拒答、回显、无中文、超长）就只显示原文。按标题缓存到 tmpfs，同标题只翻一次。
-   Dot Quote/0 的云端只认 `<title>` / `<description>`，所以设备版把「Google译文：中文标题」放在正文最前面，
+   Dot Quote/0 的云端只认 `<title>` / `<description>`，所以设备版把「译：中文标题」放在正文最前面
+   （墨水屏标注只用一个「译」字，通道名仍留在 `<title_by>` 供网页版显示），
    英文原题保持不动（guid / 去重 / 已播标记都靠它）。
 7. 每天把 `docs/feed.xml` 备份提交一次（判断依据是「最后一次提交是不是今天」，当天第一档跑起来的那轮负责提交）：
    仓库里的 feed 只是镜像，权威副本是 Pages 上那份，备份只为 Pages 挂了还能从 git 取回；
@@ -436,7 +437,7 @@ python3 tools/golden_snapshot.py --write    # 更新基线
 | 位置 | 怎么看 |
 |---|---|
 | 当前版本 | [version.py](version.py) 的 `__version__`，本页顶部与两个页面页脚同步显示 |
-| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.24.0` |
+| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.25.0` |
 | 线上 | `curl -s https://cheney-hub.github.io/rss-hub/feed.xml \| grep generator` |
 | 历史 | [CHANGELOG.md](CHANGELOG.md) |
 
