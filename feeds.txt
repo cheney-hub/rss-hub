@@ -67,6 +67,15 @@ https://news.ltn.com.tw/rss/business.xml
 # 中央广播电台 RTI（中国台湾，207 条大源，官方）
 https://www.rti.org.tw/rss
 
+# 经济日报（中国台湾联合报系）·即时（官方无 RSS，quanwenrss 镜像，分钟级）
+https://feed.quanwenrss.com/feed/edn-latest.xml
+
+# 关键评论网（中国台湾）·最新（官方 FeedBurner，深度评论，小时级）
+https://feeds.feedburner.com/TheNewsLens
+
+# TechNews 科技新报（中国台湾）·最新（官方，科技，时间格式标准 RFC822）
+https://technews.tw/feed
+
 # 东网（中国香港东方日报）·港澳新闻（官方无 RSS）
 https://rsshub.rss.tips/oncc/hk
 https://hub.slarker.me/oncc/hk  # 备用实例：主 rsshub.rss.tips 超时走此（实测 3/3 稳定）

@@ -239,7 +239,7 @@
 <div class="wrap">
   <section class="hero">
     <h1 id="h1">大中华区头条 · 实时聚合阅读</h1>
-    <p class="lede" id="lede">62 个源合并 · 每源 5 条、去重后取最新 120 条 · 设备版由树莓派每 5 分钟换一条、优先播最新。下方为网页阅读版，可直接点标题跳原文。</p>
+    <p class="lede" id="lede">65 个源合并 · 每源 5 条、去重后取最新 120 条 · 设备版由树莓派每 5 分钟换一条、优先播最新。下方为网页阅读版，可直接点标题跳原文。</p>
 
     <div class="tabs-row">
       <div class="tabs" role="tablist" aria-label="视图切换">
@@ -589,7 +589,7 @@ function switchView(v){
   const lede = document.getElementById('lede');
   if(v === 'feed'){
     h1.textContent = '大中华区头条 · 实时聚合阅读';
-    lede.textContent = '62 个源合并 · 每源 5 条、去重后取最新 120 条 · 设备版由树莓派每 5 分钟换一条、优先播最新。下方为网页阅读版，可直接点标题跳原文。';
+    lede.textContent = '65 个源合并 · 每源 5 条、去重后取最新 120 条 · 设备版由树莓派每 5 分钟换一条、优先播最新。下方为网页阅读版，可直接点标题跳原文。';
     if(accumTimer){ clearInterval(accumTimer); accumTimer = null; }   // 离开全天缓存：停掉 300s 自刷
   } else {
     h1.textContent = 'RSS 头条看板';
