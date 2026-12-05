@@ -62,7 +62,9 @@ def _text(node):
 def parse_feed_xml(path):
     """把完整版 feed.xml 还原成条目字典，并取出 channel 的 <link>。
 
-    条目只取渲染和选条真正用到的六个键：title / link / summary / ts / src / src_name。
+    条目只取渲染和选条真正用到的八个键：title / link / summary / ts / src / src_name
+    以及 title_zh / title_by。译文要放在设备版正文最前面，漏带这两个键屏幕上就看不见；
+    原文 title 仍原样带出，guid / 去重 / 已播标记都不受影响。
     guid 不在这里算 —— render.item_guid 用 link + src 现算，与本文件无关。
 
     返回 (条目列表, channel 地址)。地址要带出来是因为设备版地址由它推导，
@@ -83,6 +85,8 @@ def parse_feed_xml(path):
             "title": _text(node.find("title")),
             "link": _text(node.find("link")),
             "summary": _text(node.find("description")),
+            "title_zh": _text(node.find("title_zh")),
+            "title_by": _text(node.find("title_by")),
             "ts": ts,
             "src": (src_node.get("url") or "") if src_node is not None else "",
             "src_name": _text(src_node),

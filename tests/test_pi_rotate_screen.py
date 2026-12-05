@@ -33,7 +33,9 @@ SAMPLE = """<?xml version="1.0" encoding="UTF-8"?>
 <link>https://FEED_HOST/rss/feed.xml</link>
 <description>x</description>
 <item>
-  <title>甲国通过新的预算法案</title>
+  <title>Budget bill passes</title>
+  <title_zh>甲国通过新的预算法案</title_zh>
+  <title_by>Google</title_by>
   <link>http://host-a/1</link>
   <description>摘要甲</description>
   <pubDate>Sat, 31 Oct 2026 01:05:00 GMT</pubDate>
@@ -70,10 +72,12 @@ class TestParseFeedXml(unittest.TestCase):
         items, feed_url = RS.parse_feed_xml(self.feed)
         self.assertEqual(len(items), 3)
         self.assertEqual(feed_url, "https://FEED_HOST/rss/feed.xml")
-        self.assertEqual(items[0]["title"], "甲国通过新的预算法案")
+        self.assertEqual(items[0]["title"], "Budget bill passes")
         self.assertEqual(items[0]["src_name"], "源甲")
         self.assertEqual(items[0]["src"], "http://host-a/feed")
         self.assertEqual(items[0]["summary"], "摘要甲")
+        self.assertEqual(items[0]["title_zh"], "甲国通过新的预算法案")
+        self.assertEqual(items[0]["title_by"], "Google")
 
     def test_missing_source_does_not_crash(self):
         """<source> 缺了要给空串，不能报 KeyError / AttributeError——一个字段缺失不该让整份 feed 解析失败。"""
@@ -221,8 +225,10 @@ class TestMainRound(unittest.TestCase):
         root = ET.parse(RS.WRAP_OUT).getroot()
         self.assertEqual(len(root.findall("./channel/item")), 1)
         self.assertEqual(root.findtext("./channel/title"), RS.CHANNEL)
-        self.assertEqual(root.findtext("./channel/item/title"), "甲国通过新的预算法案",
+        self.assertEqual(root.findtext("./channel/item/title"), "Budget bill passes",
                          "这一窗应当上屏池子里最新的一条")
+        self.assertTrue(root.findtext("./channel/item/description").startswith(
+            "Google译文：甲国通过新的预算法案"), "译文要排在正文最前面")
         self.assertTrue(os.path.isfile(RS.STATE))
 
     def test_same_window_does_not_advance(self):

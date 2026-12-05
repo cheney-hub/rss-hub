@@ -1,6 +1,6 @@
 # 运维手册
 
-当前版本 **v1.23.0**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
+当前版本 **v1.24.0**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
 
 ## 日常操作
 
@@ -94,8 +94,10 @@ python3 tools/gen_minute_workflow.py 13
 | `TITLE_CACHE` | `/dev/shm/rss-hub/title-translations.json` | 英文标题机器译文的缓存路径（tmpfs，不写 SD）。按标题 sha1 存 `{"zh":译文,"by":通道}`，同一条只翻一次；旧版纯字符串 value 仍可读（无通道名，标注回退「机器译文」）。Google（translate-pa）主、MyMemory 兜底都免 key。文件坏/不可写都当空，不影响构建。改路径要同步 `title_translate._cache_path()` 的默认值（门禁核对） |
 
 
-设备版还自动做了三件事，不用配：标题转纯文本（emoji / 箭头 / 零宽字符全摘掉）、
+设备版还自动做了四件事，不用配：标题转纯文本（emoji / 箭头 / 零宽字符全摘掉）、
 标题超宽时把余下原文搬进 `<description>`（一个字都不丢）、
+**纯英文标题有可靠译文时在 `<description>` 最前面放「Google译文：中文标题」（无通道名时「机器译文：」），
+原文 `<title>` 不动，Dot 云端只认这两个字段所以译文只能这样上屏**、
 字段极简（guid 短哈希、去掉 `atom:link`/`generator`/`ttl`，同条数下体积约 −22%，仍完全合法）。
 
 完整版（给电脑 / 手机阅读器）的正文取原 feed 的 `description` / `content:encoded` 摘要，

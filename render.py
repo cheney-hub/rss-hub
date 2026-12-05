@@ -359,14 +359,19 @@ def split_title(title, line_w=None, body_max=None):
     return head, tail
 
 
-def compose_body(tail, summary, title="", body_max=None):
-    """正文 = 标题装不下的余文 + 原 feed 里的摘要原文，装不下就截断。
+def compose_body(tail, summary, title="", body_max=None, lead=""):
+    """正文 = 可选的前置行 + 标题余文 + 原 feed 摘要，装不下从末尾截断。
 
     原 feed 的 <description> / <content:encoded> 里常有一段导语（财经快讯尤其多），
     以前全丢掉了；墨水屏正文区还能排四行，白扔可惜，接着标题往下排。
+    `lead` 给设备版放英文标题的机器译文：必须排在最前、且不能被末尾截断挤掉，
+    所以拼在 parts 第一位；完整版不传，输出逐字节不变。
     """
     body_max = BODY_MAX if body_max is None else body_max
     parts = []
+    lead_text = plain_text(lead)
+    if lead_text:
+        parts.append(lead_text)
     head_text = plain_text(tail)
     if head_text:
         parts.append(head_text)
@@ -474,6 +479,19 @@ def _translation_lines(it, screen):
     return lines
 
 
+def _device_translation(it):
+    """设备版正文首行：英文标题的机器译文 + 实际通道，没译文就返回空串。
+
+    Dot 云端只认 <title> 与 <description>，独立的 <title_zh> 字段在墨水屏上看不见；
+    原文 <title> 又不能动（guid / 去重 / 已播标记都靠它），所以译文放进正文最前面。
+    """
+    zh = plain_text(it.get("title_zh") or "")
+    if not zh:
+        return ""
+    by = plain_text(it.get("title_by") or "")
+    return "%s译文：%s" % (by or "机器", zh)
+
+
 def _item_lines(it, screen):
     """一个 <item> 的字段。两种版本的差别集中在这里，一眼能对照。
 
@@ -485,7 +503,8 @@ def _item_lines(it, screen):
     link = it.get("link") or ""
     if screen:
         head, tail = split_title(title)
-        body = compose_body(tail, it.get("summary"), title)
+        body = compose_body(tail, it.get("summary"), title,
+                            lead=_device_translation(it))
     else:
         # 完整版不丢摘要：以前这里正文恒为空，阅读器里只剩标题，原 feed 的导语一段都读不到。
         # 标题保持原样（不截断），摘要单独截到 FEED_BODY_MAX。
