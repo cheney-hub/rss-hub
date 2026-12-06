@@ -123,7 +123,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── audit_source_dates.py   # 源时间戳体检：逐个源量它的发布时间能不能信
 │   ├── gate_contracts.py        # 跨文件契约：版本 / workflow 调参 / timer 节拍 / 用例数 ↔ 文档 / 快照目录
 │   └── sim_rotate.py            # 24 小时轮播仿真（新鲜度 / 覆盖率 / 名次 / 落后片数）
-├── tests/                   # 559 个用例，零依赖、不联网（数量由门禁核对，别手改）
+├── tests/                   # 561 个用例，零依赖、不联网（数量由门禁核对，别手改）
 │   ├── test_arrival.py      #   27 例：时间不可信的排序修正（失真源 + 无源时间 + 未来时间三类，谁算「首次见到」、记忆链不断、污染首见丢弃）
 │   ├── test_audit_source_dates.py # 14 例：源时间戳体检判据（共用时钟 / 逐条改时间 / 未来时间 / 时钟偏差容忍）
 │   ├── test_core.py         #   58 例：抓取与序列化的核心行为（清洗、去重、解析、轮播稳态、workflow 参数契约）
@@ -139,7 +139,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── test_golden.py       #    1 例：渲染输出与 golden.txt 按行比对（换行已归一）
 │   ├── test_pi_serve.py     #   66 例：静态服务（穿越、白名单、Host、限流、响应缓存、304、CORS、beacon、差异化缓存、gzip 压缩、HSTS、security.txt）
 │   ├── test_journal_snapshot.py # 16 例：每日日志快照（落盘位置、只留 3 份、按文件名清理、原子写、24h 窗口）
-│   ├── test_ai_brief.py    #  45 例：独立新增的近 4 小时中文简报页（date_raw 窗口过滤含跨零点/未来时间/过期/坏日期/100 条上限、摘要提示词只给编号+来源+短摘要且不要求 JSON、OpenRouter 请求体与 flint 主模型/可选覆盖/Referer+X-Title/max_tokens≥1500、429 换备模型/空 content 换备模型/主备全挂退 Cloudflare、缺 key 降级、正文清洗去围栏与 Markdown 标记、HTML 转义与段落渲染、页面元信息含窗口/条目数/通道/模型/版本与新 canonical、两路失败或空摘要保留上一期、条目不足不硬凑、指纹未变跳过/陈旧重算、占位页、跨零点日志）
+│   ├── test_ai_brief.py    #  47 例：独立新增的近 4 小时中文简报页（date_raw 窗口过滤含跨零点/未来时间/过期/坏日期/100 条上限、摘要提示词只给编号+来源+短摘要且不要求 JSON、OpenRouter 请求体与 flint 主模型/可选覆盖/Referer+X-Title/max_tokens≥1500、429 换备模型/空 content 换备模型/主备全挂退 Cloudflare、缺 key 降级、正文清洗去围栏与 Markdown 标记、HTML 转义与段落渲染、页面元信息含窗口/条目数/通道/模型/版本与新 canonical、两路失败或空摘要保留上一期、条目不足不硬凑、指纹未变跳过/陈旧重算、占位页、跨零点日志、temperature 默认不传/显式可选且 CF 保留）
 │   ├── test_ai_digest.py   #  65 例：AI 重点页（feed 解析、提示词按后端区分对象/数组且要求回显选中标题、模型按标题回显映射（简繁归一/空格漂移容错/相似度兜底救轻微改写/idx 兜底/同条去重/改写过线即丢）、理由抄任何标题即判无效、≤10字精华渲染端硬截断、简繁对照表格式自检、时间统一新加坡时间、_keep_top 截断、当日滚动池 token 预算送选（预算内全收/超预算只留最新前缀/预算极小至少 1 条/main 按 550 预算只送 1 条且页面候选数同步）、语义近似去重（精确折叠/保留最新/阈值可调/main 集成折叠后送 AI）、JSON 截断容错（raw_decode 救回完整对象/围栏截断/无完整对象仍抛错/_extract 截断改走抢救/parse_response 直接容错原始串）、坏数值 env 不崩 import（subprocess 走真实启动路径）、渲染（文案报候选池尺寸而非结果数）、候选池指纹跳过未变源、自 canonical、无交叉链接、Gemini/OpenAI 请求构造、JSON 抠取健壮化含模型自选键名兜底、Gemini/OpenAI 两后端兜底、调用重试（一次失败二次成功真生成/两次都失败保上一期/key 预判日志如实）、AI 返回空仍保留上一期且 rc=0）
 │   ├── test_accum_update.py #    7 例：当日滚动池持续维护（首次合并装全量/幂等无重复/上限截断/零点重置丢弃旧池/空 feed 不写不崩/上限=0 即不限/不限时跨节拍持续增长）
 │   ├── test_pi_rotate_screen.py # 22 例：显示时间线（按需落盘、坏状态自愈、地址不写死、译文先于英文余文）
@@ -405,7 +405,7 @@ key 只在 `/home/user/site/openrouter.env` 与 `llm.env`（权限 600、不进�
 改动代码前后跑这三条，全绿再提交（完整标准见 [CODE_REVIEW.md](CODE_REVIEW.md)）：
 
 ```bash
-python3 -m unittest discover -s tests -v    # 单测：559 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检）
+python3 -m unittest discover -s tests -v    # 单测：561 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检）
 python3 tools/review_check.py               # 审查门禁：文件/函数超限、裸 except、生成物漂移、文档脱节、版本号
 python3 tools/check_secrets.py              # 凭据扫描
 ```

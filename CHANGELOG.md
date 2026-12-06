@@ -43,12 +43,17 @@
   加入 `ai-brief.timer`；`moreaix-site.service` 的 `Wants` 加入 `ai-brief.service`，
   `/dev/shm` 重启后立即补页（否则 Persistent=false 的 timer 最长 4 小时才补，期间 404）。
   `gate_contracts` 的节拍契约改指向 `ai-brief.timer`，并核对 AI 简报页脚常量与 `version.py` 一致。
-- 用例 508 → 559（**新增** `test_ai_brief.py` 45 例：窗口过滤含跨零点 / 未来 / 过期 / 上限、
+- 用例 508 → 561（**新增** `test_ai_brief.py` 47 例：窗口过滤含跨零点 / 未来 / 过期 / 上限、
   OpenRouter 请求体与 flint 主模型 / 可选覆盖 / Referer+X-Title / max_tokens≥1500、
   429 换备模型 / 空 content 换备模型 / 主备全挂退 Cloudflare / 缺 key 降级、清洗与转义、页面元信息、主路径兜底；
   `test_gate.py` 65 → 71：4 小时节拍门禁正反用例 + 简报页脚版本漂移用例；
   `test_ai_digest.py` 仍 65 例未动）。README / OPERATIONS 参数表与说明同步。
-- 验证：559 例单测全绿，门禁 0 阻断 0 必改，契约检查通过；`tests/golden.txt` 未改
+- 发版后真机 BugFix：OpenRouter 免费模型带 `temperature: 0.3` 会 `finish_reason=length /
+  content=None`（三款全中，全部误降级 Cloudflare）。`call_text_openai` 改为**默认不传**
+  temperature，新增 keyword-only `temperature=None` 仅在显式传入时写进 body；CF 通道仍显式
+  传 0.3 保持原行为。位置参数签名不变。补 2 例（OpenRouter 请求体无 temperature / 显式传入
+  才带上，且 CF 保留）防止回归。
+- 验证：561 例单测全绿，门禁 0 阻断 0 必改，契约检查通过；`tests/golden.txt` 未改
   （完整版 feed 与旧 AI 页渲染零漂移）。
 
 

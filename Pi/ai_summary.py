@@ -191,7 +191,8 @@ def clean_summary(text: Any) -> str:
 
 
 def call_text_openai(base_url: str, api_key: str, model: str, system: str,
-                     prompt: str, max_tokens: int = _SUMMARY_MAX_TOKENS) -> str:
+                     prompt: str, max_tokens: int = _SUMMARY_MAX_TOKENS,
+                     *, temperature: Optional[float] = None) -> str:
     """调 OpenAI 兼容聊天接口，返回 choices[0].message.content 原文字符串。
 
     与旧 call_openai 的区别：不带 response_format=json_object —— 新契约要的是
@@ -199,7 +200,10 @@ def call_text_openai(base_url: str, api_key: str, model: str, system: str,
     content 为 None / 非字符串 / 空白一律抛错（推理模型 token 耗尽时会这样），
     由 generate_summary 换备模型或降级 Cloudflare，绝不把空正文渲染上屏。
 
-    签名是雷达 P1 的复用契约，增减参数必须先同步软件架构师。
+    `temperature` 是 keyword-only 可选参数，只有显式传入才写进请求体。OpenRouter
+    免费模型（flint 等）实测带 temperature=0.3 会 finish_reason=length / content=None，
+    不传才正常；Cloudflare 通道仍显式传 0.3 保持原行为。
+    前六个位置参数是雷达 P1 的复用契约，增减必须先同步软件架构师。
     """
     url = base_url.rstrip("/") + "/chat/completions"
     body = {
@@ -209,8 +213,9 @@ def call_text_openai(base_url: str, api_key: str, model: str, system: str,
             {"role": "user", "content": prompt},
         ],
         "max_tokens": max_tokens,
-        "temperature": _SUMMARY_TEMPERATURE,
     }
+    if temperature is not None:
+        body["temperature"] = temperature
     req = urllib.request.Request(
         url,
         data=json.dumps(body).encode("utf-8"),
@@ -231,11 +236,13 @@ def call_text_openai(base_url: str, api_key: str, model: str, system: str,
 
 
 def _invoke_text_with_retry(label: str, base: str, key: str, model: str,
-                            prompt: str, retries: int, delay: int) -> str:
+                            prompt: str, retries: int, delay: int,
+                            *, temperature: Optional[float] = None) -> str:
     """单通道重试：失败一次再试一次，仍失败抛出，由调用方切下一路。"""
     for i in range(max(1, retries)):
         try:
-            return call_text_openai(base, key, model, SUMMARY_SYSTEM, prompt)
+            return call_text_openai(base, key, model, SUMMARY_SYSTEM, prompt,
+                                    temperature=temperature)
         except Exception as exc:
             if i + 1 >= max(1, retries):
                 raise
@@ -299,7 +306,8 @@ def generate_summary(prompt: str, retries: int = 2, delay: int = 2,
         "981d95cee5c1e767ce9c814f9251d763/ai/v1")
     try:
         raw = _invoke_text_with_retry("Cloudflare", cf_base, cf_key, cf_model,
-                                      prompt, retries, delay)
+                                      prompt, retries, delay,
+                                      temperature=_SUMMARY_TEMPERATURE)
         text = clean_summary(raw)
         if text:
             _log("摘要通道：Cloudflare Workers AI（模型 %s，降级使用）" % cf_model)

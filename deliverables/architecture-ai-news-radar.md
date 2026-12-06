@@ -231,7 +231,9 @@ ai_summary.SGT                                    # timezone(+8)，窗口对齐
 ai_summary.parse_pubdate(date_raw) -> Optional[datetime]
 ai_summary.window_label(now, hours) -> str        # 跨零点文案与 ai-brief 完全一致
 ai_summary.filter_recent_items(items, now, hours, max_items) -> list
-ai_summary.call_text_openai(base_url, api_key, model, system, prompt, max_tokens) -> str
+ai_summary.call_text_openai(base_url, api_key, model, system, prompt, max_tokens=1500, *, temperature=None) -> str
+# 前六个位置参数完全不变；temperature 为 keyword-only 可选，不传则请求体不带该键。
+# 这是 P1 复用契约；P0 雷达不调用，无需改动。
 ai_summary.OPENROUTER_ENDPOINT / ai_summary.OPENROUTER_MODEL   # 免费模型唯一真源；当前默认 recursive/flint-v1.1:free，可由 OPENROUTER_MODEL env 覆盖
 
 # 以下两项工程师已确认签名稳定（供参考，本雷达不调用）：

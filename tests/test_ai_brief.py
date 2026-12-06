@@ -191,6 +191,8 @@ class TestCallTextOpenaiRequest(unittest.TestCase):
         self.assertTrue(captured["url"].endswith("/api/v1/chat/completions"))
         self.assertEqual(captured["data"]["model"], AS.OPENROUTER_MODEL)
         self.assertNotIn("response_format", captured["data"])
+        # 1.27.0 BugFix：OpenRouter 免费模型带 temperature 会 content=None，必须不传
+        self.assertNotIn("temperature", captured["data"])
         self.assertGreaterEqual(captured["data"]["max_tokens"], 1500)
         self.assertIn("Bearer or-key", str(captured["headers"]))
         # urllib 会把 header 名规范化成 Http-referer / X-title，大小写不敏感地断言
@@ -218,6 +220,56 @@ class TestCallTextOpenaiRequest(unittest.TestCase):
 
     def test_default_max_tokens_is_at_least_1500(self):
         self.assertGreaterEqual(AS._SUMMARY_MAX_TOKENS, 1500)
+
+    def test_temperature_only_sent_when_explicitly_requested(self):
+        captured = {}
+
+        class FakeResp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        payload = json.dumps(
+            {"choices": [{"message": {"content": "正文"}}]}).encode("utf-8")
+
+        def fake_urlopen(req, timeout=0):
+            captured["data"] = json.loads(req.data.decode("utf-8"))
+            return FakeResp(payload)
+
+        with mock.patch.object(AS.urllib.request, "urlopen", fake_urlopen):
+            AS.call_text_openai(AS.OPENROUTER_ENDPOINT, "or-key", AS.OPENROUTER_MODEL,
+                                AS.SUMMARY_SYSTEM, "提示词")
+        self.assertNotIn("temperature", captured["data"])
+
+        with mock.patch.object(AS.urllib.request, "urlopen", fake_urlopen):
+            AS.call_text_openai(AS.OPENROUTER_ENDPOINT, "or-key", AS.OPENROUTER_MODEL,
+                                AS.SUMMARY_SYSTEM, "提示词", temperature=0.3)
+        self.assertEqual(captured["data"]["temperature"], 0.3)
+
+    def test_cloudflare_keeps_temperature_while_openrouter_does_not(self):
+        seen = []
+
+        def fake(base, key, model, system, prompt, temperature=None):
+            seen.append((base, temperature))
+            return "正文"
+
+        with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": "or-key",
+                                          "LLM_API_KEY": "cf-key"}, clear=True), \
+                mock.patch.object(AS, "call_text_openai", fake):
+            AS.generate_summary("提示词", retries=1)
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0][0], AS.OPENROUTER_ENDPOINT)
+        self.assertIsNone(seen[0][1])  # OpenRouter 主通道不传 temperature
+
+        seen.clear()
+        with mock.patch.dict(os.environ, {"LLM_API_KEY": "cf-key"}, clear=True), \
+                mock.patch.object(AS, "call_text_openai", fake):
+            AS.generate_summary("提示词", retries=1)
+        self.assertEqual(len(seen), 1)
+        self.assertNotEqual(seen[0][0], AS.OPENROUTER_ENDPOINT)
+        self.assertEqual(seen[0][1], AS._SUMMARY_TEMPERATURE)  # CF 维持原行为
 
 
 class TestGenerateSummaryRoutes(unittest.TestCase):
@@ -254,7 +306,7 @@ class TestGenerateSummaryRoutes(unittest.TestCase):
     def test_429_on_primary_switches_to_backup_model(self):
         seen = []
 
-        def fake(base, key, model, system, prompt):
+        def fake(base, key, model, system, prompt, temperature=None):
             seen.append(model)
             if model == AS.OPENROUTER_MODEL:
                 raise RuntimeError("HTTP 429 temporarily rate-limited upstream")
@@ -271,7 +323,7 @@ class TestGenerateSummaryRoutes(unittest.TestCase):
     def test_empty_content_switches_to_backup_model(self):
         seen = []
 
-        def fake(base, key, model, system, prompt):
+        def fake(base, key, model, system, prompt, temperature=None):
             seen.append(model)
             if model == AS.OPENROUTER_MODEL:
                 raise ValueError("模型返回的 content 为空或不是文本")
@@ -287,7 +339,7 @@ class TestGenerateSummaryRoutes(unittest.TestCase):
     def test_all_openrouter_models_fail_then_cloudflare(self):
         seen = []
 
-        def fake(base, key, model, system, prompt):
+        def fake(base, key, model, system, prompt, temperature=None):
             seen.append(model)
             if base == AS.OPENROUTER_ENDPOINT:
                 raise RuntimeError("HTTP 429")
@@ -312,7 +364,7 @@ class TestGenerateSummaryRoutes(unittest.TestCase):
     def test_primary_error_uses_fallback(self):
         seen = []
 
-        def fake(base, key, model, system, prompt):
+        def fake(base, key, model, system, prompt, temperature=None):
             seen.append(model)
             if model == AS.OPENROUTER_MODEL:
                 raise RuntimeError("429")
@@ -399,7 +451,7 @@ class TestBriefMain(unittest.TestCase):
         env["OPENROUTER_FALLBACK_MODELS"] = ""  # 单独验证「主模型挂 → CF 兜底」
         seen = []
 
-        def fake(base, key, model, system, prompt):
+        def fake(base, key, model, system, prompt, temperature=None):
             seen.append(model)
             if model == AS.OPENROUTER_MODEL:
                 raise RuntimeError("429 rate limit")
