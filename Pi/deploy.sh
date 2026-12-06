@@ -115,7 +115,7 @@ echo "==> 上传 /rss 静态页（内存盘冷启动的源文件）"
 # 不传的话 Pi 上那份是旧副本，页脚版本号会一直停在过去，而部署看起来完全成功。
 # 只传 HTML：feed.xml / feed-wrap.xml / rotate.json 都是构建产物，绝不从仓库覆盖。
 # 新增页面记得同步这里与 moreaix-site.service 的 ExecStartPre cp 行，否则线上 404。
-for f in index.html screen.html reader.html hot-topics.html; do
+for f in index.html screen.html reader.html hot-topics.html board.html subscribe.html; do
     "${SCP[@]}" "${HERE}/../docs/${f}" "${PI_USER}@${PI_HOST}:${FEED_ROOT}/${f}"
 done
 

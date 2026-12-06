@@ -11,7 +11,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="RSS 聚合头条">
 <meta property="og:title" content="RSS 聚合头条 · 免费实时新闻聚合阅读器">
-<meta property="og:description" content="可选最新头条或全天缓存；实时卡片阅读，支持筛选；设备版由树莓派每 5 分钟换一条。">
+<meta property="og:description" content="可选最新头条或全天缓存；实时卡片阅读，支持筛选；设备版每 5 分钟更新。">
 <meta property="og:url" content="https://moreaix.com/rss/reader.html">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:image" content="https://moreaix.com/kindle/rss-pw2.png">
@@ -26,7 +26,7 @@
   "name": "RSS 聚合头条",
   "url": "https://moreaix.com/rss/reader.html",
   "inLanguage": "zh-CN",
-  "description": "可选最新头条或全天缓存；实时卡片阅读，支持筛选；设备版由树莓派每 5 分钟换一条。"
+  "description": "可选最新头条或全天缓存；实时卡片阅读，支持筛选；设备版每 5 分钟更新。"
 }
 </script>
 <script type="application/ld+json">
@@ -63,7 +63,7 @@
       "name": "多久更新一次？",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "网页版每 5 分钟重建一次；Kindle 等设备版由树莓派每 5 分钟换一条上屏，优先播最新。"
+        "text": "网页版每 5 分钟重建一次；Kindle 等设备版每 5 分钟更新，优先播最新。"
       }
     },
     {
@@ -229,6 +229,8 @@
   .foot a{color:var(--sub);text-decoration:none}
   .foot a:hover{color:var(--accent)}
   .foot .v{margin-top:6px}
+  /* 站点说明放页脚，首屏只留标题与入口；动态状态仍由 #lede 在顶部显示 */
+  .foot .intro{margin:0 0 10px;font-size:12.5px;line-height:1.8;color:var(--sub)}
 </style>
 </head>
 <body>
@@ -249,7 +251,7 @@
 <div class="wrap">
   <section class="hero">
     <h1 id="h1">大中华区头条 · 实时聚合阅读</h1>
-    <p class="lede" id="lede">64 个源合并 · 每源 5 条、去重后取最新 120 条 · 设备版由树莓派每 5 分钟换一条、优先播最新。下方为网页阅读版，可直接点标题跳原文。</p>
+    <p class="lede" id="lede"></p>
 
     <div class="tabs-row">
       <div class="tabs" role="tablist" aria-label="视图切换">
@@ -257,8 +259,8 @@
         <button class="tab" id="tab-accum" role="tab" aria-controls="board" aria-selected="false" tabindex="-1" onclick="switchView('accum')" onkeydown="tabKey(event)">全天缓存 <span class="cnt" id="accN"></span></button>
       </div>
       <nav class="radar-links" aria-label="AI 内容入口">
-        <a class="radar-link" href="https://moreaix.com/rss/ai-brief.html" target="_blank" rel="noopener noreferrer">AI简报</a>
-        <a class="ai-gaze" href="https://moreaix.com/rss/ai-digest.html" target="_blank" rel="noopener noreferrer"><span class="spark" aria-hidden="true"></span>AI目光<span class="arrow" aria-hidden="true">↗</span></a>
+        <a class="ai-gaze" href="https://moreaix.com/rss/ai-brief.html" target="_blank" rel="noopener noreferrer"><span class="spark" aria-hidden="true"></span>AI 摘要<span class="arrow" aria-hidden="true">↗</span></a>
+        <a class="radar-link" href="https://moreaix.com/rss/ai-digest.html" target="_blank" rel="noopener noreferrer">AI目光</a>
         <a class="radar-link" href="./hot-topics.html" target="_blank" rel="noopener noreferrer">近期热点</a>
       </nav>
     </div>
@@ -293,7 +295,7 @@
   </details>
   <details>
     <summary>多久更新一次？</summary>
-    <p>网页版每 5 分钟重建一次；Kindle 等设备版由树莓派每 5 分钟换一条上屏，优先播最新。</p>
+    <p>网页版每 5 分钟重建一次；Kindle 等设备版每 5 分钟更新，优先播最新。</p>
   </details>
   <details>
     <summary>支持哪些设备？</summary>
@@ -302,6 +304,7 @@
 </section>
 
 <footer class="foot">
+  <p class="intro">64 个源合并 · 每源 5 条、去重后取最新 120 条 · 设备版每 5 分钟更新、优先播最新。本页为网页阅读版，可直接点标题跳原文。</p>
   <a href="./">订阅页</a> ·
   <a href="./feed.xml">feed.xml</a> ·
   <a href="https://moreaix.com/rss/feed-wrap.xml">feed-wrap.xml（设备版）</a> ·
@@ -309,9 +312,9 @@
   <a href="https://moreaix.com/kindle/">kindle 看板</a> ·
   <a href="./board.html">看板实时图</a> ·
   <a href="./subscribe.html">用 iPhone 订阅</a> ·
-  <a href="https://moreaix.com/rss/ai-digest.html">AI 精选</a> ·
+  <a href="https://moreaix.com/rss/ai-digest.html">AI目光</a> ·
   <a href="https://github.com/cheney-hub/rss-hub">源码仓库</a>
-  <div class="v">rss-hub v1.28.0 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
+  <div class="v">rss-hub v1.28.1 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
 </footer>
 
 <script>
@@ -622,7 +625,7 @@ function switchView(v){
   const lede = document.getElementById('lede');
   if(v === 'feed'){
     h1.textContent = '大中华区头条 · 实时聚合阅读';
-    lede.textContent = '64 个源合并 · 每源 5 条、去重后取最新 120 条 · 设备版由树莓派每 5 分钟换一条、优先播最新。下方为网页阅读版，可直接点标题跳原文。';
+    lede.textContent = '';   // 说明行已移到页脚 .intro，顶部只留动态状态
     if(accumTimer){ clearInterval(accumTimer); accumTimer = null; }   // 离开全天缓存：停掉 300s 自刷
   } else {
     h1.textContent = 'RSS 头条看板';

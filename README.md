@@ -1,6 +1,6 @@
 # rss-hub · RSS 聚合头条
 
-> 当前版本 **v1.28.0**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
+> 当前版本 **v1.28.1**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
 >
 > **专为 [Dot (Quote/0)](https://dot.mindreset.tech/docs/quote_0) 墨水屏设备开发**——
 > 一款基于 ESP32-C3 的 2.13 寸黑白墨水屏桌面设备。输出按它的真实显示链路做过专门适配：
@@ -53,7 +53,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 | 订阅源 | 64 个（**国际中文媒体优先**：中国台湾、中国香港、海外；另有央媒党媒、中文综合、财经快讯、科技、生活健康、门户） |
 | 每源抓取 | 取最新 5 条 → 按时间倒序 → 跨源去重后约 280~310 条（2026-11-06 Pi 单轮实测 287 条），**取最新 120 条**（`ITEM_LIMIT`，设 0 = 不限） |
 | 抓取频率（GitHub） | **每天 3 次**（北京 08:00 / 13:00 / 18:00，`rss.yml`）。`minute.yml` 的 5 分钟节拍与 `nightly.yml` 的每小时节拍**定时都已停用**（cron 兑现率实测 12 小时只给 4 档），需要高频时手动 `workflow_dispatch` |
-| 抓取频度（树莓派） | **独立时间线**：白天 07:00–23:59 每 5 分钟、夜间每小时（`rss-build.timer`）；显示轮播全天每 5 分钟（`rss-rotate.timer`）；AI 简报新页每 4 小时整点（`ai-brief.timer`，抓取节奏不变）；旧 AI 重点页仍是 `ai-digest.timer` 07..21 每小时 |
+| 抓取频度（树莓派） | **独立时间线**：白天 07:00–23:59 每 5 分钟、夜间每小时（`rss-build.timer`）；显示轮播全天每 5 分钟（`rss-rotate.timer`）；AI 摘要新页每 4 小时整点（`ai-brief.timer`，抓取节奏不变）；旧 AI 重点页仍是 `ai-digest.timer` 07..21 每小时 |
 | 发布频率 | 每天 3 版（GitHub Pages，自定义 Actions 部署，不受 Pages 10 次/小时限制）；设备版由树莓派每 5 分钟一版 |
 | 单轮耗时 | 本机 15～40 秒（取决于当天各源响应）；GitHub runner 上 25～45 秒（64 源 × 5 条，并发 12 路）；Pi 上约 30 秒（并发 10 路） |
 | 设备版标题 | 前 13 全角进标题 |
@@ -136,7 +136,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── test_title_layout.py #   11 例：屏幕宽度折算与标题切点（数字不分家、不留行尾逗号）
 │   ├── test_title_translate.py # 19 例：英文标题机器译文（纯英文判定、可靠性五判据、Google→MyMemory 双通道降级、缓存含旧格式兼容、title_by 通道透出、完整版独立字段、设备版正文前置/余文顺序、译文实体清洗）
 │   ├── test_rotate_edge.py  #   39 例：轮播边界（时钟错乱、池子挤兑、参数极值、屏显串防连播）
-│   ├── test_gate.py         #   80 例：门禁自身的正反用例（检查项必须能红，否则等于没有；含 AI 简报 4 小时节拍、热点榜每小时 :02 节拍与页脚版本契约、CF 夜间档与密钥门禁规则）
+│   ├── test_gate.py         #   80 例：门禁自身的正反用例（检查项必须能红，否则等于没有；含 AI 摘要 4 小时节拍、热点榜每小时 :02 节拍与页脚版本契约、CF 夜间档与密钥门禁规则）
 │   ├── test_hot_topics.py   #   60 例：每小时热点榜（feed+当日池按 link 去重与单边空、24h 窗含未来/坏日期/跨零点、同稿聚类保留全部成员并反证旧折叠只留一条、n-gram 2/3+停用词、label_for 覆盖≥50%、热度 0/12/24h 半衰期与排序主键、TOP_N/MIN_REPORTS、原子写前缀与异常清理、main 恒 0 的空窗/保上期/取数异常、payload 字段、AI 预筛 40×6 与成员全量映射、未覆盖簇保留、JSON 围栏/截断/越界索引、主路匿名参数、智谱备路、两路失败降级、源码零按天门闩）
 ├── test_hardening.py    #   14 例：加固点回归（编码声明不可信、环境变量空串不崩、极端时间戳、清单超限不截断）
 │   ├── test_state_hygiene.py#   10 例：状态字段被写坏时的容错（列表与数值字段都不许把这一轮跑崩）
@@ -395,7 +395,7 @@ python3 build_feed.py
 
 ## 免费资源类型与维护方式（简述）
 
-1.27.0 新增的 AI 简报页（`moreaix.com/rss/ai-brief.html`，每 4 小时整点）走**生产三层链**：
+1.27.0 新增的 AI 摘要页（`moreaix.com/rss/ai-brief.html`，每 4 小时整点）走**生产三层链**：
 ① **Pollinations Classic 匿名**（`openai-fast`，**真免费**、每 IP 45 秒 1 次限流）→
 ② **智谱 GLM-4.7-Flash**（有 key 才走，官方标注输入/输出/缓存免费）→
 ③ **Cloudflare Workers AI 兜底**（10,000 Neurons/天，**仅夜间档 + 日门闩一天一次**）。
@@ -423,7 +423,7 @@ key 只在 `/home/user/site/zhipu.env`（智谱）、`/home/user/site/pollinatio
 | `AI_RADAR_TOP_N` | `20` | all_topics 最多几条；top_topics 固定前 3 |
 | `AI_RADAR_MIN_REPORTS` | `2` | 单条稿不算热点，至少要几篇同事件报道 |
 | `AI_RADAR_MIN_ITEMS` | `3` | 窗口内总条目不足就保留上期 / 首次写空榜 |
-| `AI_RADAR_USE_AI` | `1` | `1` 走 AI 归并，`0` 直接用关键词统计 |
+| `AI_RADAR_USE_AI` | `1` | `1` 走 AI 整理，`0` 直接用关键词统计 |
 | `AI_RADAR_MODE` | `ai` | 实际聚类模式名；非 `ai` 走关键词路径 |
 | `AI_RADAR_PRESCREEN_TOP` | `40` | 送 AI 判断的候选簇上限（按热度降序） |
 | `AI_RADAR_CLUSTER_SAMPLE` | `6` | 每簇送 AI 的标题样本数，最多 40×6=240 条 |
@@ -488,7 +488,7 @@ python3 tools/golden_snapshot.py --write    # 更新基线
 | 位置 | 怎么看 |
 |---|---|
 | 当前版本 | [version.py](version.py) 的 `__version__`，本页顶部与 index / reader / screen 三个页面页脚同步显示 |
-| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.28.0` |
+| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.28.1` |
 | 线上 | `curl -s https://cheney-hub.github.io/rss-hub/feed.xml \| grep generator` |
 | 历史 | [CHANGELOG.md](CHANGELOG.md) |
 

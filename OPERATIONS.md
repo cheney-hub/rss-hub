@@ -1,6 +1,6 @@
 # 运维手册
 
-当前版本 **v1.28.0**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
+当前版本 **v1.28.1**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
 
 ## 日常操作
 
@@ -84,27 +84,27 @@ python3 tools/gen_minute_workflow.py 13
 | `CF_BEACON_JS` | 控制台 snippet 固定 | beacon 脚本地址，一般不用改。写成环境变量默认值是因为门禁不许源码里出现带真实域名的裸地址 |
 | `JOURNAL_SNAPSHOT_DIR` | `/var/log/journal-archive` | **只有树莓派**：每日日志快照目录，在 SD 卡上，每天只写一次 gz（体积随日志量波动，2026-11-06 实测 20,449 B，不是固定 10KB）；目录由单元的 `LogsDirectory=` 建好（`LogsDirectoryMode=0700` + `UMask=0077`，文件仅属主可读）。改这里要同步 `journal-snapshot.service` 的同名 `Environment=`（门禁核对两者相等且都不是 tmpfs 路径） |
 | `JOURNAL_SNAPSHOT_KEEP_DAYS` | `3` | 快照只留最近 3 份（今天 + 前 2 天），第 4 份起每天 00:05 自动清除 |
-| `AI_TOP_N` | `20` | **只有树莓派 / 旧 AI 重点页**：每期从当日滚动池的送选前缀里挑多少条（20 条一页刚好快速看完）。模型回显选中标题并配一句话理由；理由抄了任何标题判无效。1.27.0 新增的 AI 简报页不读它 |
-| `AI_PROMPT_TOKEN_BUDGET` | `30000` | **只有树莓派 / 旧 AI 重点页**：送选 token 预算，每条估 150 token、固定开销 500，约可送 196 条；新增 AI 简报页固定上限 100 条，不读这个变量 |
-| `POLLINATIONS_USE_KEY` | `0` | **只有树莓派 / 新增 AI 简报页的三层链第一层开关**：`0`（默认）= 用 Pollinations **Classic 匿名通道**（`text.pollinations.ai/openai`，model `openai-fast`，真免费、每 IP 45 秒 1 次限流）；`1` = 切到 `gen.pollinations.ai/v1` 新平台（需 `POLLINATIONS_API_KEY`）。**新平台按 token 计费（pollen 余额）、非免费、默认关闭**，仅为不限流的可选升级；缺 key 时自动退回匿名通道 |
+| `AI_TOP_N` | `20` | **只有树莓派 / 旧 AI 重点页**：每期从当日滚动池的送选前缀里挑多少条（20 条一页刚好快速看完）。模型回显选中标题并配一句话理由；理由抄了任何标题判无效。1.27.0 新增的 AI 摘要页不读它 |
+| `AI_PROMPT_TOKEN_BUDGET` | `30000` | **只有树莓派 / 旧 AI 重点页**：送选 token 预算，每条估 150 token、固定开销 500，约可送 196 条；新增 AI 摘要页固定上限 100 条，不读这个变量 |
+| `POLLINATIONS_USE_KEY` | `0` | **只有树莓派 / 新增 AI 摘要页的三层链第一层开关**：`0`（默认）= 用 Pollinations **Classic 匿名通道**（`text.pollinations.ai/openai`，model `openai-fast`，真免费、每 IP 45 秒 1 次限流）；`1` = 切到 `gen.pollinations.ai/v1` 新平台（需 `POLLINATIONS_API_KEY`）。**新平台按 token 计费（pollen 余额）、非免费、默认关闭**，仅为不限流的可选升级；缺 key 时自动退回匿名通道 |
 | `POLLINATIONS_API_KEY` | 空（由 `pollinations.env` 注入） | **只有树莓派 / 三层链第一层的新平台可选 key**：`gen.pollinations.ai` 的 `sk_` key，写在 `/home/user/site/pollinations.env`（权限 600、不进仓库）。仅当 `POLLINATIONS_USE_KEY=1` 才读取；**按量计费、非免费**，默认不启用。新平台模型用 publisher/model 格式（`z-ai/glm-5.3-flash,qwen/qwen3.8-flash` 逗号降级），不用 `openai` |
 | `ZHIPU_API_KEY` | 空（由 `zhipu.env` 注入） | **只有树莓派 / 三层链第二层备用**：智谱 GLM-4.7-Flash 的 key（`open.bigmodel.cn/api/paas/v4/`，model `glm-4.7-flash`，200K 上下文，官方标注输入/输出/缓存免费），写在 `/home/user/site/zhipu.env`（权限 600、不进仓库），别名 `BIGMODEL_API_KEY` 亦可；**空则整层跳过**，不影响其它层。请求须带 `thinking:{"type":"disabled"}`（由 `call_text_openai` 的 `extra_body` 透传） |
 | `BIGMODEL_API_KEY` | 空（由 `zhipu.env` 注入） | 智谱 key 的**别名**，等价于 `ZHIPU_API_KEY`；二者取其一即可，见上一层 |
 | `AI_BRIEF_CF_HOURS` | `20-23` | **只有树莓派 / 三层链第三层 Cloudflare 的放行档位（SGT 小时，含端点）**：默认仅 `20,21,22,23` 四档允许调 CF。**白天档（00/04/08/12/16）即使前两层全挂也不调 CF，直接保上一期，且不消耗当天那一次额度**；只有夜间档才放行 CF，且仍受 `AI_BRIEF_CF_GATE` 日门闩一天一次约束。用户约束「CF 有额度，一天只调用一次」据此收紧为「夜间档 + 一天一次」 |
 | `AI_BRIEF_CF_GATE` | `/dev/shm/rss-hub/.cf-brief-day` | **只有树莓派 / CF 日门闩文件**：内容为 SGT 当天日期则跳过 CF、保上一期；否则**先原子写门闩再调用**，无论成败当天不再重试（写失败只记日志、不阻塞）。tmpfs 路径，重启即空＝重启后可重新调用一次；可覆盖为其它路径 |
-| `AI_BRIEF_USE_OPENROUTER` | `0` | **只有树莓派 / 新增 AI 简报页的实验开关**：`0`（默认）= 生产走三层链 Pollinations Classic 匿名 → 智谱 GLM（有 key 才走）→ Cloudflare（仅夜间档、日门闩一天一次）；`1` = 额外启用 OpenRouter 主→备模型实验链，全挂再退 Cloudflare（同受日门闩/夜间档约束）。真机实测 OpenRouter 免费模型 reasoning 膨胀 / 日额度 429，**不建议生产开启**；仅供 P1 / 排障复用 |
-| `OPENROUTER_API_KEY` | 空（由 `openrouter.env` 注入） | **只有树莓派 / AI 简报页的实验链（默认不读）**：OpenRouter Free Tier（OpenAI 兼容端点 `https://openrouter.ai/api/v1`）的 key，写在 `/home/user/site/openrouter.env`（权限 600，不进仓库）。仅当 `AI_BRIEF_USE_OPENROUTER=1` 才读取；缺 key / 报错 / 限流 / 空返回在实验链里换备模型，全挂退 Cloudflare |
+| `AI_BRIEF_USE_OPENROUTER` | `0` | **只有树莓派 / 新增 AI 摘要页的实验开关**：`0`（默认）= 生产走三层链 Pollinations Classic 匿名 → 智谱 GLM（有 key 才走）→ Cloudflare（仅夜间档、日门闩一天一次）；`1` = 额外启用 OpenRouter 主→备模型实验链，全挂再退 Cloudflare（同受日门闩/夜间档约束）。真机实测 OpenRouter 免费模型 reasoning 膨胀 / 日额度 429，**不建议生产开启**；仅供 P1 / 排障复用 |
+| `OPENROUTER_API_KEY` | 空（由 `openrouter.env` 注入） | **只有树莓派 / AI 摘要页的实验链（默认不读）**：OpenRouter Free Tier（OpenAI 兼容端点 `https://openrouter.ai/api/v1`）的 key，写在 `/home/user/site/openrouter.env`（权限 600，不进仓库）。仅当 `AI_BRIEF_USE_OPENROUTER=1` 才读取；缺 key / 报错 / 限流 / 空返回在实验链里换备模型，全挂退 Cloudflare |
 | `OPENROUTER_MODEL` | `recursive/flint-v1.1:free` | **只有树莓派 / 实验链（默认不生效）**：OpenRouter 主模型。原定 Gemma 4 26B/31B 在免费档持续 429（Google AI Studio 上游限流），2026-12-06 Pi 实测换成 flint 可正常返回中文摘要；改模型只改这里，不用改代码 |
 | `OPENROUTER_FALLBACK_MODELS` | `baidu/ernie-5.5-flash-preview:free,nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` | **只有树莓派 / 实验链（默认不生效）**：主模型 429 / 报错 / 空正文时按逗号顺序依次尝试；全挂才降级 Cloudflare。推理型 nemotron 需 `max_tokens=1500`（默认已设）才有正文 |
 | `OUT_HTML` | `/dev/shm/rss-hub/ai-brief.html`（新页）；旧 AI 页服务仍显式写 `/dev/shm/rss-hub/ai-digest.html` | **只有树莓派**：`ai_brief.py` 的输出路径，经 `/rss` 别名暴露为 `moreaix.com/rss/ai-brief.html`；旧 `ai-digest.html` 结构与内容零改动 |
 | `AI_MIN_SUMMARY_ITEMS` | `3` | **只有树莓派**：近 4 小时窗口内最少条目数；不足则保留上一期页面，绝不拿旧条目硬凑 |
-| `GEMINI_API_KEY` | 空（由 `gemini.env` 注入） | **旧 20 条榜单路径保留**：1.27.0 新增的 AI 简报页不读 Gemini；Pi 上 Google API 曾返回 400（地区不支持），不要作为新页主通道 |
+| `GEMINI_API_KEY` | 空（由 `gemini.env` 注入） | **旧 20 条榜单路径保留**：1.27.0 新增的 AI 摘要页不读 Gemini；Pi 上 Google API 曾返回 400（地区不支持），不要作为新页主通道 |
 | `LLM_API_KEY` | 空（由 `llm.env` 注入） | **只有树莓派 / 三层链第三层兜底**：Cloudflare Workers AI 免费档 API Token（10,000 Neurons/天、无需绑卡），写在 `/home/user/site/llm.env`（权限 600、不进仓库，`EnvironmentFile=-` 注入）。**仅夜间档（默认 SGT 20-23，见 `AI_BRIEF_CF_HOURS`）且前两层全挂才调用**，并受日门闩一天一次约束；白天档不调用、不消耗额度，失败保上一期、不重试。旧 AI 重点页也用它；缺 key 则保留上一期页面 |
 | `LLM_BASE_URL` | `https://api.cloudflare.com/client/v4/accounts/<你的id>/ai/v1` | 兜底通道兼容接口基址（默认 Cloudflare Workers AI 免费档）。实验链 OpenRouter 端点写在 `ai_summary.OPENROUTER_ENDPOINT`，不走这个变量 |
 | `LLM_MODEL` | `@cf/meta/llama-3.1-8b-instruct-fp8-fast` | 兜底模型名（基础版 llama-3.1-8b 已于 2026-05-30 下线）。实验链主模型由 `OPENROUTER_MODEL` 配置，不由此变量覆盖 |
-| `LLM_PROVIDER` | `openai` | 旧 20 条榜单路径保留；新增 AI 简报页不读取它，也不需要切 Gemini |
-| `AI_ACCUM_PATH` | `/dev/shm/rss-hub/ai-accum.json` | **只有树莓派**：当日滚动池落盘路径（tmpfs，不写 SD），按本地零点重置；现在由 `rss-build` 每 5 分钟（白天）/ 每小时（夜间）经 `accum_update.py`（`ExecStartPost`）持续把最新 120 条并进去、按标题去重，reader 的「全天缓存」视图即读它；`ai_digest.main()` 仍并一次作兜底。新增 AI 简报按 `date_raw` 只取最近 4 小时（未来时间守卫），跨零点按当天实际可用窗口处理 |
-| `AI_ACCUM_CAP` | `0` | **只有树莓派**：当日滚动池的**存储**上限。`0` = 不限（默认）：tmpfs 廉价，且池子按本地零点重置、一天去重头条总量有限，内存可忽略；设正整数即变回硬上限（超出丢最旧，安全旋钮不丢）。旧 AI 重点页送选量由 `AI_PROMPT_TOKEN_BUDGET` 决定，新增 AI 简报页固定上限 100 条（`ai_summary.MAX_SUMMARY_ITEMS`），调大存储不会顶爆上下文 |
+| `LLM_PROVIDER` | `openai` | 旧 20 条榜单路径保留；新增 AI 摘要页不读取它，也不需要切 Gemini |
+| `AI_ACCUM_PATH` | `/dev/shm/rss-hub/ai-accum.json` | **只有树莓派**：当日滚动池落盘路径（tmpfs，不写 SD），按本地零点重置；现在由 `rss-build` 每 5 分钟（白天）/ 每小时（夜间）经 `accum_update.py`（`ExecStartPost`）持续把最新 120 条并进去、按标题去重，reader 的「全天缓存」视图即读它；`ai_digest.main()` 仍并一次作兜底。新增 AI 摘要按 `date_raw` 只取最近 4 小时（未来时间守卫），跨零点按当天实际可用窗口处理 |
+| `AI_ACCUM_CAP` | `0` | **只有树莓派**：当日滚动池的**存储**上限。`0` = 不限（默认）：tmpfs 廉价，且池子按本地零点重置、一天去重头条总量有限，内存可忽略；设正整数即变回硬上限（超出丢最旧，安全旋钮不丢）。旧 AI 重点页送选量由 `AI_PROMPT_TOKEN_BUDGET` 决定，新增 AI 摘要页固定上限 100 条（`ai_summary.MAX_SUMMARY_ITEMS`），调大存储不会顶爆上下文 |
 | `FEED_XML` | `/dev/shm/rss-hub/feed.xml` | **只有树莓派 / 热点榜**：完整版 feed 路径，每 5 分钟（白天）/ 每小时（夜间）重建，窗口取其中最新 120 条；文件缺失或 XML 坏掉按空处理，不崩 |
 | `AI_RADAR_OUT` | `/dev/shm/rss-hub/ai-radar.json` | **只有树莓派 / 热点榜**：数据产物（tmpfs），由 `moreaix-site` 的 `/rss` 别名暴露；静态页 `hot-topics.html` 以 `no-store` + 时间戳查询串读取，不走强缓存 |
 | `AI_RADAR_WINDOW_HOURS` | `24` | **热点榜**：时间窗小时数。未来时间与不可解析日期按 `ai_summary.filter_recent_items` 统一丢弃；窗口文案由 `ai_summary.window_label` 生成 |
@@ -348,7 +348,7 @@ SD 卡仍有极低频的非 journald 写入：`btmp` / `wtmp`（登录记录，�
 旧 `ai-digest.timer` 仍是 07..21 每小时、页面仍是 20 条榜单，两者零改动。
 抓取频率（白天每 5 分钟）也完全不变。新页入口加在 `docs/index.html`。
 
-## 免费资源类型与维护方式（1.27.0 AI 简报页）
+## 免费资源类型与维护方式（1.27.0 AI 摘要页）
 
 **生产三层链（默认，无需任何付费 key）**：每 4 小时整点跑一次 `ai_brief.py`，按序降级：
 ① **Pollinations Classic 匿名通道**（`text.pollinations.ai/openai`，model `openai-fast`，**真免费**，每 IP 45 秒 1 次限流，长 prompt 约 9 秒返回 500–600 字中文）→
@@ -368,7 +368,7 @@ SD 卡仍有极低频的非 journald 写入：`btmp` / `wtmp`（登录记录，�
 | Cloudflare Workers AI 免费档 | 三层链**第三层兜底**（旧 AI 重点页也用它） | 10,000 Neurons/天，带 Workers AI 权限的 API Token；**仅夜间档（默认 20-23）+ 日门闩一天一次**，失败保上一期、不重试。白天档不调用、不消耗额度 |
 | OpenRouter Free Tier | **实验可选位，默认关闭**（`AI_BRIEF_USE_OPENROUTER=0`） | 免费模型 `recursive/flint-v1.1:free`，备模型 `baidu/ernie-5.5-flash-preview:free` / `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`。真机实测 reasoning 膨胀烧光 token（`content=None / finish_reason=length`）、flint 强制思考无法关闭、免费日额度 429，**不建议生产开启** |
 | Cloudflare Tunnel | 公网出口（`moreaix.com/rss/...`） | 免费隧道；静态页经本机 `serve.py` 的 `/rss` 别名暴露 |
-| GitHub Actions / GitHub Pages | 完整版 `feed.xml` 与静态页的 CI / 发布 | 免费额度；Pi 侧产物不进仓库，AI 简报页只在 Pi 生成 |
+| GitHub Actions / GitHub Pages | 完整版 `feed.xml` 与静态页的 CI / 发布 | 免费额度；Pi 侧产物不进仓库，AI 摘要页只在 Pi 生成 |
 | Pi 本机 `/dev/shm` tmpfs | `ai-accum.json`、`ai-brief.html`、`feed.xml` 等运行中产物 | 内存盘、零 SD 写入；**重启即清空**，但 `moreaix-site.service` 的 `Wants=` 会立即拉起 rss-build / ai-digest / ai-brief 补页，下一档 timer 再刷新 |
 
 **key 存放与权限（日志一律不打印 key）**：智谱 `ZHIPU_API_KEY`（或别名 `BIGMODEL_API_KEY`）在 `/home/user/site/zhipu.env`，新平台 `POLLINATIONS_API_KEY` 在 `/home/user/site/pollinations.env`，Cloudflare token 在 `/home/user/site/llm.env`，实验链 `OPENROUTER_API_KEY` 在 `/home/user/site/openrouter.env`——**均权限 600、不进仓库**，由 `EnvironmentFile=-` 注入，缺文件时服务照常启动、对应层跳过或走「保上一期」。Pollinations Classic 匿名档无需 key。**用户已决定轮换已暴露的 key，新 key 由用户自己写进 Pi，不经对话**。

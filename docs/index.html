@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RSS 聚合头条 · 订阅</title>
-<meta name="description" content="RSS 聚合头条：为 Dot Quote/0 墨水屏与 Kindle 聚合大中华区（中国台湾、中国香港、海外中文）多源头条新闻，每源 5 条、去重后取最新 120 条；设备版由树莓派每 5 分钟轮播一条，标题已按墨水屏显示优化。">
+<meta name="description" content="RSS 聚合头条：为 Dot Quote/0 墨水屏与 Kindle 聚合大中华区（中国台湾、中国香港、海外中文）多源头条新闻，每源 5 条、去重后取最新 120 条；设备版每 5 分钟更新，标题已按墨水屏显示优化。">
 <meta name="keywords" content="Dot Quote/0, 墨水屏新闻, 电子墨水屏, RSS 大中华区新闻, Kindle 新闻浏览, RSS 阅读器, 树莓派">
 <link rel="canonical" href="https://moreaix.com/rss/">
 <link rel="alternate" type="application/rss+xml" title="RSS 聚合头条（完整版）" href="https://moreaix.com/rss/feed.xml">
@@ -26,7 +26,7 @@
   "name": "RSS 聚合头条",
   "url": "https://moreaix.com/rss/",
   "inLanguage": "zh-CN",
-  "description": "为 Dot Quote/0 墨水屏与 Kindle 聚合大中华区（中国台湾、中国香港、海外中文）多源头条新闻，每源 5 条、去重后取最新 120 条；设备版由树莓派每 5 分钟轮播一条。"
+  "description": "为 Dot Quote/0 墨水屏与 Kindle 聚合大中华区（中国台湾、中国香港、海外中文）多源头条新闻，每源 5 条、去重后取最新 120 条；设备版每 5 分钟更新。"
 }
 </script>
 <!-- 搜索引擎站点验证：在各平台获取验证码后填入并取消注释
@@ -77,7 +77,7 @@
 <body>
 <div class="wrap">
   <h1>RSS 聚合头条</h1>
-  <div class="sub">多源头条合并 · 每源 5 条、去重后按发布时间取最新 120 条（正文全文不截断） · 完整版由 GitHub 每天 3 次重建（北京 08/13/18）· 设备版由树莓派每 5 分钟换一条、优先播最新</div>
+  <div class="sub">多源头条合并 · 每源 5 条、去重后按发布时间取最新 120 条（正文全文不截断） · 完整版由 GitHub 每天 3 次重建（北京 08/13/18）· 设备版每 5 分钟更新、优先播最新</div>
   <div class="sub">本项目专为 <a href="https://dot.mindreset.tech/docs/quote_0">Dot (Quote/0) 墨水屏设备</a>开发，标题已按墨水屏显示优化；完整版同样兼容任意 RSS 阅读器。</div>
 
   <div class="card">
@@ -96,7 +96,7 @@
       <button onclick="copyUrl('surl', this)">复制设备版地址</button>
     </div>
     <div class="meta" style="margin-top:10px">
-      设备版由<b>树莓派</b>每 5 分钟换一条（GitHub Pages 只发完整版，不再发这一份）：标题转纯文本、只放屏上显示得下的 13 全角字，装不下的原文接进正文，一个字都不丢；
+      设备版每 5 分钟更新（GitHub Pages 只发完整版，不再发这一份）：标题转纯文本、只放屏上显示得下的 13 全角字，装不下的原文接进正文，一个字都不丢；
       纯英文标题如有可靠中文译文，正文最前面写「译：中文标题」，英文原题保持不动；
       每版只发一条；正文 = 译文前缀（如有）+ 标题余文 + 原文摘要（最多 90 全角），全池（最新 120 条）走完才从头开始。
       适合填进 <a href="./screen.html">Dot Quote/0</a> 的循环内容列表（显示样式由 Dot 云端渲染）。
@@ -128,7 +128,7 @@
 
   <div class="foot">
     <a href="https://moreaix.com/rss/reader.html">网页阅读版</a> ·
-    <a href="https://moreaix.com/rss/ai-brief.html">AI 简报（近 4 小时）</a> ·
+    <a href="https://moreaix.com/rss/ai-brief.html">AI 摘要（近 4 小时）</a> ·
     <a href="./feed.xml">feed.xml</a> ·
     <a href="https://moreaix.com/rss/feed-wrap.xml">feed-wrap.xml（设备版，树莓派）</a> ·
     <a href="./screen.html">屏幕效果</a> ·
@@ -136,7 +136,7 @@
     <a href="./board.html">看板实时图</a> ·
     <a href="./subscribe.html">用 iPhone 订阅</a> ·
     <a href="https://github.com/cheney-hub/rss-hub">源码仓库</a>
-    <div style="margin-top:6px">rss-hub v1.28.0 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
+    <div style="margin-top:6px">rss-hub v1.28.1 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
   </div>
 </div>
 

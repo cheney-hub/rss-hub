@@ -310,7 +310,7 @@ class KeywordCluster(object):
 
 
 class AICluster(object):
-    """AI 归并路径：词频簇预筛取样 → AI 判同事件 → 映射回全部成员。"""
+    """AI 整理路径：词频簇预筛取样 → AI 判同事件 → 映射回全部成员。"""
 
     def __init__(self, config: Optional[Dict[str, Any]] = None, ai_module=None):
         """ai_module 可注入以便离线测试；默认使用 hot_ai 模块。"""
@@ -363,7 +363,7 @@ class AICluster(object):
 
     def group(self, items: List[Dict[str, Any]],
               now: Optional[datetime] = None) -> List[Dict[str, Any]]:
-        """先跑关键词基准，再尝试 AI 归并；任何失败都留下关键词榜。"""
+        """先跑关键词基准，再尝试 AI 整理；任何失败都留下关键词榜。"""
         end = now if now is not None else datetime.now(AS.SGT)
         base = KeywordCluster(self.config)
         keyword_events = base.group(items, end)
@@ -375,7 +375,7 @@ class AICluster(object):
         groups, reason = self.ai.merge_clusters(self.samples, self.config)
         if not groups:
             self.mode = "keyword"
-            self.degraded_reason = reason or "AI 归并未产出有效分组"
+            self.degraded_reason = reason or "AI 整理未产出有效分组"
             return keyword_events
         self.mode = "ai"
         self.degraded_reason = ""
@@ -383,7 +383,7 @@ class AICluster(object):
 
 
 def get_clusterer(config: Optional[Dict[str, Any]] = None):
-    """工厂：显式关闭或不是 ai 模式时用关键词路径，否则走 AI 归并。"""
+    """工厂：显式关闭或不是 ai 模式时用关键词路径，否则走 AI 整理。"""
     cfg = config if config is not None else load_config()
     if cfg["use_ai"] and cfg["mode"] == "ai":
         return AICluster(cfg)

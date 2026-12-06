@@ -46,7 +46,7 @@
   </div>
   <p class="note" id="note"></p>
   <main id="board" aria-live="polite"></main>
-  <div class="foot">rss-hub v1.28.0 · <a href="./reader.html">返回阅读页</a></div>
+  <div class="foot">rss-hub v1.28.1 · <a href="./reader.html">返回阅读页</a></div>
 </div>
 <script>
 (function(){
@@ -110,7 +110,7 @@
   }
   function render(payload){
     var all = (payload && Array.isArray(payload.all_topics)) ? payload.all_topics : [];
-    modeEl.textContent = payload && payload.mode === 'ai' ? 'AI 归并' : '关键词统计';
+    modeEl.textContent = payload && payload.mode === 'ai' ? 'AI 整理' : '关键词统计';
     windowEl.textContent = payload && payload.window_end_label
       ? payload.window_end_label : '';
     noteEl.textContent = payload && payload.degraded && payload.degraded_reason
