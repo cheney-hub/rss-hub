@@ -723,6 +723,42 @@ class TestSecretsRules(unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
         self.assertIn("AWS access key", labels)
 
+    def test_pollinations_key_is_detected(self):
+        # 拼出来而不是写字面量：否则本测试文件自己会被新规则命中
+        token = "sk" + "_" + "A" * 32
+        d, p = self._tmp('KEY = "%s"\n' % token)
+        try:
+            self.assertIn("Pollinations / OpenRouter key",
+                          [h[2] for h in CS.scan([p])])
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_openrouter_key_shape_is_detected(self):
+        token = "sk-or-v1-" + "b" * 32
+        d, p = self._tmp('KEY = "%s"\n' % token)
+        try:
+            self.assertIn("Pollinations / OpenRouter key",
+                          [h[2] for h in CS.scan([p])])
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_bigmodel_key_is_detected(self):
+        token = "a" * 32 + "." + "C" * 24
+        d, p = self._tmp('KEY = "%s"\n' % token)
+        try:
+            self.assertIn("智谱 BigModel key", [h[2] for h in CS.scan([p])])
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_key_placeholders_are_not_detected(self):
+        """文档里的 `sk-or-v1-...` 占位不是凭据，省略号不满足字母数字段。"""
+        body = 'PLACEHOLDER = "sk-or-v1-..."\nCOMMENT = "sk_ 后跟 32 位"\n'
+        d, p = self._tmp(body)
+        try:
+            self.assertEqual(CS.scan([p]), [])
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_env_pattern_is_not_a_secret(self):
         """照 H5 写成 os.environ 取值，不该被 H6 当成明文口令。"""
         body = ('SECRET = os.environ.get("API_SECRET", "")\n'

@@ -26,7 +26,7 @@
 
 **0.2 代码勘察关键发现（直接影响设计，工程师必读）**
 
-- **发现 A — 「ai-brief」是独立新增组件，本雷达只复用其共享底座。** 4h 中文简报 = `Pi/ai_brief.py`（新）+ `Pi/services/ai-brief.service|timer`（新，`00,04,08,12,16,20`，`Persistent=false`）+ 产物 `/dev/shm/rss-hub/ai-brief.html`（新）；底层 AI 通道/窗口原语在工程师新增的 `Pi/ai_summary.py`（`SGT` / `parse_pubdate` / `window_label` / `filter_recent_items` / `call_text_openai` / `OPENROUTER_*`）。本设计**只读复用 `ai_summary` 的这几项，不修改、不重定义 ai-brief**；其 `generate_summary` 已实现 OpenRouter 免费模型主通道（当前默认 `recursive/flint-v1.1:free`，可由 `OPENROUTER_MODEL` env 覆盖；Gemma 4 因 Pi 实测持续 429 已弃用）+ 多个备模型轮换 + Cloudflare 免费档兜底 + 失败保上一期，与 RDR-00 口径一致。旧 `ai_digest.py` 的每小时 top-20 主路径与 `ai-digest.*` 单元/产物一律零改动。
+- **发现 A — 「ai-brief」是独立新增组件，本雷达只复用其共享底座。** 4h 中文简报 = `Pi/ai_brief.py`（新）+ `Pi/services/ai-brief.service|timer`（新，`00,04,08,12,16,20`，`Persistent=false`）+ 产物 `/dev/shm/rss-hub/ai-brief.html`（新）；底层 AI 通道/窗口原语在工程师新增的 `Pi/ai_summary.py`（`SGT` / `parse_pubdate` / `window_label` / `filter_recent_items` / `call_text_openai` / `OPENROUTER_*`）。本设计**只读复用 `ai_summary` 的这几项，不修改、不重定义 ai-brief**；其 `generate_summary` 在真机验证后的生产口径为**三层链**：① **Pollinations 主力**（`POST https://text.pollinations.ai/openai`，model `openai-fast`，匿名真免费；新平台 `gen.pollinations.ai` 带 `sk_` key 无平台限流但**按 token 计费、非免费**，默认关闭、`POLLINATIONS_USE_KEY=1` 才启用）→ ② **智谱 GLM-4.7-Flash 备用**（`glm-4.7-flash`，有 `zhipu.env` key 才走，须 `thinking:{"type":"disabled"}`）→ ③ **Cloudflare 兜底**（一天只调一次、日门闩，10,000 Neurons/day）；全失败保上一期。OpenRouter 免费模型（当前默认 `recursive/flint-v1.1:free`）为**实验可选、默认关闭**（`AI_BRIEF_USE_OPENROUTER=1` 才启用，Gemma 4 因持续 429 弃用），与 RDR-00 口径一致。旧 `ai_digest.py` 的每小时 top-20 主路径与 `ai-digest.*` 单元/产物一律零改动。
 - **发现 B — 真正公网首页是 `Pi/site/index.html`，不是 `docs/index.html`。** `moreaix-site.service` 以 `--root /home/user/site --prefix=` 把 `Pi/site/index.html` 作为 `moreaix.com/` 根首页；PRD §5.1 线框的 header「moreaix × Applied AI, deployed」正对应它的 `<title>` 与 brand 结构。而 `docs/index.html` 是 `/rss/` 订阅页（标题「RSS 聚合头条 · 订阅」）。主理人任务书写了「docs/index.html（首页）」，但按线框与路由，露出位应以 `Pi/site/index.html` 为主。为消除歧义且不阻塞：**RDR-02 在 `Pi/site/index.html` 放完整模块 + 3 个导航项，并在 `docs/index.html` 顶部放同数据源的精简入口卡**（两者都读同一 JSON，成本极低）。此项列入第 5 节待确认，默认按上述方案执行。
 - **发现 C — 静态页新增有硬约束。** 新增 `/rss/` 静态页必须同时改两处，否则线上 404：`moreaix-site.service` 的 `ExecStartPre=-/bin/cp` 行（把 docs 页写进 `/dev/shm/rss-hub`），以及 `Pi/deploy.sh` 的 docs 上传循环（当前 `for f in index.html screen.html reader.html`）。
 - **发现 D — SD 持久化已有可照抄的范式。** `journal-snapshot.service` 用 `Environment=JOURNAL_SNAPSHOT_DIR=/var/log/journal-archive` + `LogsDirectory=` + `LogsDirectoryMode=0700` + `UMask=0077`；`tools/gate_contracts.py:check_journal_snapshot_dir` 强制「脚本默认值 == 单元 Environment」且「不得是 tmpfs」。雷达快照照此范式做，并新增平行门禁。
@@ -231,13 +231,21 @@ ai_summary.SGT                                    # timezone(+8)，窗口对齐
 ai_summary.parse_pubdate(date_raw) -> Optional[datetime]
 ai_summary.window_label(now, hours) -> str        # 跨零点文案与 ai-brief 完全一致
 ai_summary.filter_recent_items(items, now, hours, max_items) -> list
-ai_summary.call_text_openai(base_url, api_key, model, system, prompt, max_tokens=1500, *, temperature=None) -> str
-# 前六个位置参数完全不变；temperature 为 keyword-only 可选，不传则请求体不带该键。
+ai_summary.call_text_openai(base_url, api_key, model, system, prompt, max_tokens=1500, *, temperature=None, extra_body=None) -> str
+# 前六个位置参数完全不变；temperature / extra_body 均为 keyword-only 可选，不传则请求体不带对应键。
+# extra_body 用于透传平台特定请求体（如智谱必须传 thinking:{"type":"disabled"}）。
 # 这是 P1 复用契约；P0 雷达不调用，无需改动。
-ai_summary.OPENROUTER_ENDPOINT / ai_summary.OPENROUTER_MODEL   # 免费模型唯一真源；当前默认 recursive/flint-v1.1:free，可由 OPENROUTER_MODEL env 覆盖
+ai_summary.OPENROUTER_ENDPOINT / ai_summary.OPENROUTER_MODEL   # 实验可选通道的常量；当前默认 recursive/flint-v1.1:free，可由 OPENROUTER_MODEL env 覆盖
+# 通道口径（真机验证后）：生产默认 = 三层链 Pollinations（主力，匿名真免费 / 可选 sk_ 新平台按量计费、非免费、默认关）→ 智谱 GLM-4.7-Flash（有 key 才走）→ Cloudflare（日门闩，一天最多一次）；全失败保上一期。
+# OpenRouter 免费模型为实验可选、默认关闭，仅 AI_BRIEF_USE_OPENROUTER=1 时启用。
 
 # 以下两项工程师已确认签名稳定（供参考，本雷达不调用）：
-ai_summary.generate_summary(prompt, retries=2, delay=2, openrouter_model=None) -> Tuple  # 第5参数可选追加，默认 None，老调用零影响
+ai_summary.generate_summary(prompt, retries=2, delay=2, openrouter_model=None) -> Tuple
+# 签名未变：第5参数可选追加，默认 None，老调用零影响。
+# 默认行为（用户拍板后）：三层链 Pollinations（主力，匿名真免费 / 可选 sk_ 新平台按量计费、非免费、默认关）→ 智谱 GLM-4.7-Flash（有 zhipu.env key 才走）→ Cloudflare（日门闩，一天最多一次）；全失败保上一期、不重试风暴。
+# 智谱通道须 thinking:{"type":"disabled"}，由 call_text_openai 的 extra_body 透传。
+# 原 OpenRouter 主→备→Cloudflare 链保留为实验可选，仅 AI_BRIEF_USE_OPENROUTER=1（默认 0）启用，不建议生产开。
+# P1 若复用本函数并期望走 OpenRouter，须显式打开该开关；本雷达结构化分析直调 call_text_openai，不受影响。
 ai_summary.CANONICAL / ai_summary.PAGE_TITLE   # 改为 ai-brief.html 口径；本雷达不引用
 ```
 
@@ -247,8 +255,9 @@ ai_summary.CANONICAL / ai_summary.PAGE_TITLE   # 改为 ai-brief.html 口径；�
 RADAR_SYSTEM: str                    # 本地定义：只依据条目输出 JSON {"sentiment":...,"focus":...}，禁止编造
 def analyze(items: List[Dict]) -> Tuple[Optional[dict], str, str]:
     """返回 (结构化dict 或 None, 模型名, 通道名)。
-    路由：OPENROUTER_API_KEY 缺失/失败 → LLM_API_KEY/LLM_BASE_URL/LLM_MODEL(CF)；
-    两路皆失败 → (None, "", "")。key 全部从 env 读，端点/模型从 ai_summary 常量读。
+    路由（用户拍板后）：生产默认 = 三层链 Pollinations（主力）→ 智谱 GLM-4.7-Flash（有 key 才走）→ Cloudflare（日门闩，一天最多一次）；
+    仅实验开关 AI_BRIEF_USE_OPENROUTER=1 时走 OpenRouter → Cloudflare → 保上一期；
+    全失败 → (None, "", "")。key 从 env 读，端点/模型从 ai_summary 常量读。
     """
 def parse_radar_json(text: Any) -> Optional[dict]:   # 去 ```json 围栏 + json.loads + 字段校验
 ```
@@ -388,7 +397,9 @@ classDiagram
 
 ### 4.1 一次 4h 运行（含降级分支）时序图
 
-见 `deliverables/sequence-diagram-ai-news-radar.mermaid`（内容与下文一致）。
+> **口径提示（2026-12-06 拍板后）**：**P0 雷达全程零 key、不调用任何 AI** —— 下图中 `opt 有 OPENROUTER_API_KEY / LLM_API_KEY → analyze()` 分支是 **P1 扩展位**，P0 执行时该分支不存在（ radar_ai.py 不 import、不读 key）。同时若不启用 AI，`build_payload` 的 `sentiment`/`focus` 恒 `null`。最终以第 10 节为准。
+
+见 `deliverables/sequence-diagram-ai-news-radar.mermaid`（内容与下文一致；下图的 AI opt 分支按上述提示理解为 P1）。
 
 ```mermaid
 sequenceDiagram
@@ -415,9 +426,9 @@ sequenceDiagram
         M->>ST: save(Snapshot slot_end=窗口结束, prune(7d))
         ST->>FS: mkstemp → os.replace (SD)，删过期
         ST-->>M: ok
-        opt 有 OPENROUTER_API_KEY / LLM_API_KEY
+        opt 【P1 扩展位，P0 不执行】启用 AI 增强
             M->>AI: analyze(top_topics)  [RADAR_SYSTEM]
-            AI->>AS: call_text_openai(OpenRouter → CF 兜底)
+            AI->>AS: call_text_openai(默认三层链 Pollinations→智谱→CF日门闩；实验可选 OpenRouter→CF→保上一期)
             AS-->>AI: text / None
             AI-->>M: (dict|null, model, route)
         end
@@ -443,7 +454,7 @@ sequenceDiagram
 1. **取数**：`feed.xml ∪ ai-accum.json`，按归一化标题去重，按 `date_raw` 过滤 `[now-24h, now]`（未来时间丢弃，与 ai-brief 一致）；窗口文案来自 `ai_summary.window_label`，`window_end_label` 取结束时间。
 2. **统计**：`KeywordCluster` 先同稿合并，n-gram 词频（标题权重 3）选主关键词作事件名，报道数 = 成员数，来源 = 去重集；按报道数 → 来源数 → 时间排名。
 3. **落盘**：先写 SD 快照（原子 + prune），再写展示 payload（原子）。顺序保证「有展示就有历史」。
-4. **可选 AI**：仅当条目 ≥ `AI_RADAR_MIN_ITEMS` 且有 key 才调用；失败字段置 `null`，不重试风暴（`retries=2, delay=2` 沿用 ai_summary 口径）。
+4. **可选 AI（P1 扩展位，P0 不执行）**：P0 完全跳过此步；P1 若启用，仅当条目 ≥ `AI_RADAR_MIN_ITEMS` 且有 key 才调用，失败字段置 `null`，不重试风暴；通道口径见 11.3（生产默认三层链 Pollinations→智谱→Cloudflare 日门闩、OpenRouter 仅实验可选）。
 5. **降级**：整档失败保上一期；首次空窗生成「空榜 + 入口」payload，绝不 404/空白。
 6. **收尾**：`finally` 中日志写清「条目数/来源数/通道/窗口/是否降级/耗时」，`return 0`。
 
@@ -685,8 +696,10 @@ graph LR
 | **tmpfs `/dev/shm`** | 运行中产物：`ai-radar.json`、`ai-brief.html`、`feed.xml`、`ai-accum.json`；内存盘、零 SD 写盘、**重启即清空** | **永久免费（本地内存资源）** |
 | **本地 SD 卡 `/var/lib/ai-radar/snapshots`** | RDR-04 趋势历史快照；非 tmpfs（`StateDirectory=ai-radar`，门禁 `check_ai_radar_snapshot_dir` 强校验），重启后仍可查 | **永久免费（本地存储，写盘频率极低：每 4h 一次）** |
 | **P0 雷达自身** | 关键词/n-gram 词频统计 + 同稿去重 + SD 快照 + 静态页渲染，全部本地 stdlib 完成；**零外部 AI 调用、零 key、零第三方包** | **永久免费（不依赖任何外部服务/额度）** |
-| **OpenRouter Free Tier** | **仅 P1/P2**：免费模型（`recursive/flint-v1.1:free` 为当前默认，`...:free`），OpenAI 兼容端点；有 **429 限流**（Gemma 4 曾持续 429 已弃用）、免费模型名单可变 | **当前免费但政策可变** |
-| **Cloudflare Workers AI 免费档** | **仅 P1/P2**：AI 兜底通道（`LLM_*`）；有免费额度上限 | **当前免费但政策可变** |
+| **Pollinations（Classic 匿名 = 真免费；`sk_` 新平台 = 可选、非免费）** | **仅 P1/P2 的 AI 功能**：三层链**主力**。Classic `POST https://text.pollinations.ai/openai`，model `openai-fast`，**匿名可用**（非空占位 Bearer 不影响），每 IP **45 秒 1 次**限流，长 prompt 约 9 秒返回 500–600 字中文；新平台 `gen.pollinations.ai` 带 `sk_` key 虽无平台限流，但**按 token 计费（pollen 余额），非永久免费、仅低成本**，默认关闭（`POLLINATIONS_USE_KEY=1` 才启用，模型用 `z-ai/glm-5.3-flash,qwen/qwen3.8-flash` 逗号降级）；Classic 匿名档无需 key 文件 | **Classic 当前免费但政策可变**（限流阈值/匿名策略上游可改）；**新平台按量计费，不计入免费资源** |
+| **智谱 GLM-4.7-Flash** | **仅 P1/P2 的 AI 功能**：三层链**备用**（有 key 才走）。`https://open.bigmodel.cn/api/paas/v4/`，model `glm-4.7-flash`，200K 上下文；官方定价页注明**输入/输出/缓存免费**；必须 `thinking:{"type":"disabled"}`（经 `call_text_openai` 的 `extra_body` 透传）；key 文件 `/home/user/site/zhipu.env`（600，不进仓库） | **当前免费但政策可变**（官方标注免费，政策可变） |
+| **Cloudflare Workers AI 免费档** | **仅 P1/P2 的 AI 功能**：三层链**兜底**（日门闩，一天最多调用一次）。`LLM_*`，model `@cf/meta/llama-3.1-8b-instruct-fp8-fast`，10,000 Neurons/day；失败保上一期；用户拍板「一天只调用一次」 | **当前免费但政策可变** |
+| **OpenRouter Free Tier** | **仅 P1/P2，实验可选、默认关闭**（`AI_BRIEF_USE_OPENROUTER=1` 才启用）：免费模型（`recursive/flint-v1.1:free`，可由 `OPENROUTER_MODEL` 覆盖）。**真机实测不适合长 prompt**：reasoning 无限膨胀吃光 token 出空正文、flint 强制思考无法关闭、免费日额度耗尽；Gemma 4 亦因持续 429 弃用。免费模型名单可变 | **当前免费但政策可变** |
 | **Cloudflare Tunnel / GitHub Actions / GitHub Pages** | 现有对外入口与发布链路（如适用），沿用现状、本期不改 | **当前免费但政策可变** |
 
 > 结论：**P0 完全由「永久免费」的本地资源构成**（Pi + tmpfs + SD + stdlib），不受任何上游免费政策影响；只有 P1/P2 的 AI 增强才引入「当前免费但政策可变」的外部资源，且均可通过降级回到 P0 基础版。
@@ -701,9 +714,14 @@ graph LR
 
 ### 11.3 key / 额度与降级链（**P1 起才需要，P0 无需任何 key**）
 
-1. **存放路径与权限**：`OPENROUTER_API_KEY` 写 `/home/user/site/openrouter.env`，Cloudflare `LLM_API_KEY` 写 `/home/user/site/llm.env`，均 **600 权限、不进仓库**；由 service 的 `EnvironmentFile=-...` 注入（前面的 `-` 表示缺文件也照常启动）。
-2. **降级链**：OpenRouter 主模型（当前 `recursive/flint-v1.1:free`）→ 429/报错/空正文时按 `OPENROUTER_FALLBACK_MODELS` 依次换备模型（`baidu/ernie-5.5-flash-preview:free`、`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`）→ Cloudflare Workers AI 免费档 → **保上一期**；全挂/空返回不覆盖上一期产物，不重试风暴（`retries=2, delay=2`）。主模型也可由可选参数 `openrouter_model` 覆盖。
-3. **通过环境变量改模型而不改代码**：主模型用 `OPENROUTER_MODEL`（工程师侧 ai-brief 已支持）/ 可选参数 `openrouter_model`，兜底用 `LLM_MODEL` / `LLM_BASE_URL`；新增免费模型上线时只改 env（或 service 的 Environment 行），不动 Python 源码。
+1. **存放路径与权限**：智谱 `ZHIPU_API_KEY` 写 `/home/user/site/zhipu.env`，Cloudflare `LLM_API_KEY` 写 `/home/user/site/llm.env`，OpenRouter `OPENROUTER_API_KEY` 写 `/home/user/site/openrouter.env`，均 **600 权限、不进仓库**；由 service 的 `EnvironmentFile=-...` 注入（前面的 `-` 表示缺文件也照常启动）。Pollinations Classic 匿名档**无需 key**；新平台 `sk_` key 若启用同样只从 env 读、600、不进仓库。**所有 key 只从环境变量读、日志不打印 key**；用户已决定轮换已暴露的 key，**新 key 由用户自己写进 Pi，不经对话**。
+2. **降级链（三层链，用户拍板后确定）**：
+   - **① 主力 Pollinations**：`POST https://text.pollinations.ai/openai`（/openai 已是完整 chat completions 端点，不拼子路径），model `openai-fast`，匿名可用（**非空**占位 Bearer 如 `pollinations` 不影响，空 key 未实测不用），每 IP 45 秒 1 次限流，长 prompt 约 9 秒返回 500–600 字中文。新平台 `gen.pollinations.ai` 带 `sk_` key 无平台限流但**按 token 计费、非免费**，默认关闭，`POLLINATIONS_USE_KEY=1` 才启用（模型 `z-ai/glm-5.3-flash,qwen/qwen3.8-flash`）。
+   - **② 备用 智谱 GLM-4.7-Flash**（有 `zhipu.env` key 才走）：`https://open.bigmodel.cn/api/paas/v4/`，model `glm-4.7-flash`，200K 上下文，输入/输出/缓存免费；必须 `thinking:{"type":"disabled"}`，经 `call_text_openai` 的 keyword-only `extra_body` 透传。
+   - **③ 兜底 Cloudflare Workers AI**（**日门闩，一天最多一次**）：`LLM_*`，model `@cf/meta/llama-3.1-8b-instruct-fp8-fast`，10,000 Neurons/day；当日门闩已占用则跳过、直接 **保上一期**。
+   - **实验可选**（`AI_BRIEF_USE_OPENROUTER=1` 才启用，默认关闭、不建议生产开）：OpenRouter 主模型（当前 `recursive/flint-v1.1:free`，可选参数 `openrouter_model` 覆盖）→ 429/报错/空正文时按 `OPENROUTER_FALLBACK_MODELS` 依次换备模型（`baidu/ernie-5.5-flash-preview:free`、`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`）→ Cloudflare（日门闩）→ **保上一期**。
+   - 全失败/空返回不覆盖上一期产物，不重试风暴；OpenRouter 实测不适合长 prompt（reasoning 吃光 token / flint 强制思考 / 免费日额度耗尽），故默认关闭、仅作实验。
+3. **通过环境变量改模型而不改代码**：**主力** Pollinations 匿名档端点与 `openai-fast` 模型固定、无需改 env；新平台按量计费档用 `POLLINATIONS_USE_KEY=1` + `POLLINATIONS_API_KEY`（模型 `z-ai/glm-5.3-flash,qwen/qwen3.8-flash`，非免费、按需启用）；**备用** 智谱走 `ZHIPU_API_KEY` + `extra_body` 关 thinking（模型 `glm-4.7-flash`）；**兜底** Cloudflare 用 `LLM_MODEL` / `LLM_BASE_URL`；**实验通道**主模型用 `OPENROUTER_MODEL` / 可选参数 `openrouter_model`，备模型用 `OPENROUTER_FALLBACK_MODELS`；新增/更换免费模型上线时只改 env（或 service 的 Environment 行），不动 Python 源码。
 4. **额度观测**：429 限流、空返回、降级均写 journal；发现频繁降级时先查额度/限流，再考虑错峰（`AI_RADAR_AI_DELAY`）或更换免费模型。
 
 ### 11.4 免费政策的不可控性与本方案的抵御设计
@@ -712,6 +730,6 @@ graph LR
 - 本方案**不依赖单一免费资源**：P0 全部计算/存储/展示都在本地 Pi + tmpfs + SD 完成，**零外部调用、零 key**，这是最强的抗政策变动保障——即便所有外部免费服务同时消失，P0 的热点榜 + 趋势 + 首页模块仍正常工作。
 - P1/P2 的 AI 增强均是**可选增量**：`ai_summary` 的失败路由 + 保上一期让外部不可用时自动回落到 P0 基础版，不留空白、不影响主链路；因此「上游变卦」的最坏结果只是失去 AI 增强，而非站点不可用。
 
-> 标注口径：**永久免费** = 自有本地硬件/内存/存储 + stdlib，无外部服务与额度依赖；**当前免费但政策可变** = 一切第三方免费层（OpenRouter / Cloudflare / GitHub），仅 P1/P2 使用且可降级。
+> 标注口径：**永久免费** = 自有本地硬件/内存/存储 + stdlib，无外部服务与额度依赖；**当前免费但政策可变** = 一切第三方免费层（Pollinations **Classic 匿名档** / 智谱 GLM / Cloudflare / OpenRouter / GitHub），仅 P1/P2 使用且可降级。Pollinations **新平台 `sk_` 档按量计费、非免费**，不计入上述免费资源。
 
 *（结语，已按 2026-12-06 用户拍板更新）本文档为增量系统设计。本期 P0 = RDR-00 基础设施 + RDR-01 热点榜基础版 + **RDR-04 趋势追踪（已从 P1 提前）** + RDR-02′ 首页「热点 + 趋势」模块（无 AI 文字），全程零 AI 成本、不依赖 OpenRouter key。**趋势不在 P1/P2，已纳入本期 P0。** 仍留 P1/P2 的是：观点对比 / 立场光谱 / AI 聚类增强（`AICluster`）/ AI 情绪与科技财经焦点 / 完整 ai-brief 日报入口，仅在 `ClusterStrategy`、`radar_ai`（扩展位）、`samples`、`radar_schema` 等处预留接口与字段，不在本期 P0 任务列表内实现。*

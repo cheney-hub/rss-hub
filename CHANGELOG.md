@@ -8,11 +8,56 @@
 
 ## [Unreleased]
 
-> 以下是本次发版 `1.27.0`（2026-12-06）的内容。
+> 以下是本次发版 `1.27.2`（2026-12-06）的内容。
+
+## [1.27.2] - 2026-12-06
+
+### **变更** AI 简报摘要链改为三层：Pollinations → 智谱 GLM → Cloudflare（夜间档 + 日门闩）
+
+- 用户真机拍板：OpenRouter 免费模型不再作为默认入口（reasoning 膨胀烧光 token、
+  flint 强制思考无法关闭、免费日额度 429）；Cloudflare 改作**末层兜底**，并加
+  **一天只调用一次**的门闩与**仅夜间档放行**，避免重试风暴耗尽免费额度。旧
+  `ai_digest.*` 与 `tests/golden.txt` 仍零改动。
+- 第一层 **Pollinations Classic 匿名通道**：`POST .../openai`（`/openai` 本身即完整
+  chat completions 端点，不再拼子路径），model `openai-fast`（实测映射
+  gpt-6-luna-classic，非 reasoning），body 只发一条 user 消息，`max_tokens=1200`、
+  `temperature=0.3`；通用函数带非空占位 `Authorization: Bearer pollinations`
+  （网关忽略该头，绝不传真实第三方 key）。402 FREE_LIMIT 解析 `Retry after Ns`
+  后多等 3 秒，429 按 `Retry-After` 等，503（含 provider_rate_limit）等 10–15 秒
+  加 jitter，最多 4 次重试；每次重试发**完全相同**的请求，服务端缓存命中不重复计费。
+  可选 `POLLINATIONS_USE_KEY=1` + `POLLINATIONS_API_KEY` 切到
+  `https://gen.pollinations.ai/v1/chat/completions` 新平台，model 用官方
+  publisher/model 格式 `z-ai/glm-5.3-flash,qwen/qwen3.8-flash`（逗号降级）。
+  **新平台按 pollen 余额计费、非免费**，默认关闭，仅为不限流的可选升级。
+- 第二层 **智谱 GLM-4.7-Flash**：`glm-4.7-flash`，key 从 `ZHIPU_API_KEY` /
+  `BIGMODEL_API_KEY` 读，空则整层跳过；body 顶层带 `thinking:{"type":"disabled"}`
+  与 `stream:false`，`temperature=0.2`，绝不传 `response_format`（官方仅 GLM-5.3+
+  支持）；只读 `message.content`，不拿 `reasoning_content` 兜底；429/5xx 直接降级。
+- 第三层 **Cloudflare**：仅在 SGT 夜间档放行（`AI_BRIEF_CF_HOURS` 默认 `20-23`，
+  支持区间 / 逗号分隔 / 跨零点）；白天档全挂也直接保上一期，**不写日门闩、
+  不消耗当天那一次额度**。夜间档内新增日门闩文件
+  `/dev/shm/rss-hub/.cf-brief-day`（可由 `AI_BRIEF_CF_GATE` 覆盖）：若内容为 SGT
+  当天日期则跳过并保上一期；否则**先原子写门闩再调用**，无论成败当天不再重试。
+  门闩写失败只记日志、不阻塞主流程。
+- 通用函数 `call_text_openai` 新增 keyword-only `extra_body` / `include_system` /
+  `timeout` / `path`；**前六个位置参数与 `temperature` 契约不变**，雷达 P1 复用不受影响。
+  `clean_summary` 增加独立 pollinations.ai 推广行清洗。
+- 保留 `AI_BRIEF_USE_OPENROUTER=1` 实验链（OpenRouter 主→备→CF，CF 同受夜间档与日门闩），
+  默认关闭。`ai-brief.service` 增加 `zhipu.env` / `pollinations.env` 两个可选
+  `EnvironmentFile`（权限 600、不进仓库）与新开关默认值。
+- `tools/check_secrets.py` 新增两条规则：`sk_` / `sk-or-v1-` 形态（Pollinations /
+  OpenRouter key）与「32 位小写十六进制 + 点 + 20 位以上字母数字」（智谱 BigModel
+  key），现有规则一条未削弱；测试中合成 key 一律字符串拼接，避免门禁自匹配。
+  `python tools/check_secrets.py --all` 零命中。
+- 用例总数 563 → 591（`test_ai_brief.py` 49 → 73、`test_gate.py` 71 → 75）；新增
+  三层路由、402/429/503 重试、新平台开关与 publisher/model 常量、Classic 完整端点、
+  智谱 body、CF 夜间档（白天跳过 / 夜间调用 / 夜间门闩占用）与日门闩同日跨日、
+  推广行清洗、extra_body 合并、两条凭据规则正反例等用例。
+  README / OPERATIONS 的版本号、新参数与用例数由架构师同步。
 
 ## [1.27.0] - 2026-12-06
 
-### **新增** AI 简报页：每 4 小时中文简报，OpenRouter Free Tier（flint + 备模型）主通道 + Cloudflare 兜底
+### **新增** AI 简报页：每 4 小时中文简报，Cloudflare 生产单路（OpenRouter 实验可选）
 
 - 用户定稿：**这是新增功能，原有功能保持不变**。RSS 抓取频率（白天每 5 分钟）不动；
   旧 `Pi/ai_digest.py` 每小时 20 条榜单 + 一句话理由、`ai-digest.service/timer`、
@@ -43,9 +88,10 @@
   加入 `ai-brief.timer`；`moreaix-site.service` 的 `Wants` 加入 `ai-brief.service`，
   `/dev/shm` 重启后立即补页（否则 Persistent=false 的 timer 最长 4 小时才补，期间 404）。
   `gate_contracts` 的节拍契约改指向 `ai-brief.timer`，并核对 AI 简报页脚常量与 `version.py` 一致。
-- 用例 508 → 561（**新增** `test_ai_brief.py` 47 例：窗口过滤含跨零点 / 未来 / 过期 / 上限、
-  OpenRouter 请求体与 flint 主模型 / 可选覆盖 / Referer+X-Title / max_tokens≥1500、
-  429 换备模型 / 空 content 换备模型 / 主备全挂退 Cloudflare / 缺 key 降级、清洗与转义、页面元信息、主路径兜底；
+- 用例 508 → 563（**新增** `test_ai_brief.py` 49 例：窗口过滤含跨零点 / 未来 / 过期 / 上限、
+  生产默认只调一次 Cloudflare 且忽略 OpenRouter key / CF 失败不重试保上一期、
+  实验开关下 OpenRouter 请求体与 flint 主模型 / 可选覆盖 / Referer+X-Title / max_tokens≥1500、
+  429 换备模型 / 空 content 换备模型 / 主备全挂退 Cloudflare、清洗与转义、页面元信息、主路径兜底；
   `test_gate.py` 65 → 71：4 小时节拍门禁正反用例 + 简报页脚版本漂移用例；
   `test_ai_digest.py` 仍 65 例未动）。README / OPERATIONS 参数表与说明同步。
 - 发版后真机 BugFix：OpenRouter 免费模型带 `temperature: 0.3` 会 `finish_reason=length /
@@ -53,7 +99,17 @@
   temperature，新增 keyword-only `temperature=None` 仅在显式传入时写进 body；CF 通道仍显式
   传 0.3 保持原行为。位置参数签名不变。补 2 例（OpenRouter 请求体无 temperature / 显式传入
   才带上，且 CF 保留）防止回归。
-- 验证：561 例单测全绿，门禁 0 阻断 0 必改，契约检查通过；`tests/golden.txt` 未改
+- **最终用户决策：生产链路收敛为 Cloudflare 单路**。真机再次验证 OpenRouter 免费模型
+  reasoning 无限膨胀（60–100 条真实 prompt 下 6000–17000 字符思考、`finish_reason=length /
+  content=0`，加到 8000 token 仍不够）、flint 强制思考无法关闭（`reasoning:{effort:"none"}`
+  返回 400）、免费日额度 429 `free-models-per-day` 探测耗尽。据此 `generate_summary()` 默认
+  只调 Cloudflare 一次（每 4 小时一档最多一次，仍传 `temperature=0.3`），失败保上一期、
+  不重试、不换路；新增 `AI_BRIEF_USE_OPENROUTER=0` 实验开关，仅显式设 `1` 才启用
+  OpenRouter 主→备→CF 链（P1 / 排障复用，不建议生产开）。OpenRouter 相关函数与模型链常量
+  保留不动。旧「OpenRouter 主→备→CF」断言改写为实验链断言，并补「默认只调一次 CF /
+  CF 失败不重试保上一期 / 实验开关默认关闭」用例。README / OPERATIONS 免费资源章节改为
+  Cloudflare 生产主通道、OpenRouter 实验可选，并写明 Cloudflare 每档一次与失败保上一期约束。
+- 验证：563 例单测全绿，门禁 0 阻断 0 必改，契约检查通过；`tests/golden.txt` 未改
   （完整版 feed 与旧 AI 页渲染零漂移）。
 
 

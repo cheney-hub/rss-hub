@@ -1,5 +1,5 @@
 [Unit]
-Description=AI Chinese brief every 4 hours (OpenRouter free tier, Cloudflare Workers AI fallback)
+Description=AI Chinese brief every 4 hours (Pollinations, Zhipu GLM, Cloudflare fallback)
 # 独立新增单元：只读当日滚动池、只写 ai-brief.html，不碰 ai-digest.service / ai-digest.timer
 # 与每小时 20 条榜单旧页。只依赖网络（要出网调 LLM）。
 After=network-online.target
@@ -12,13 +12,21 @@ Environment=PYTHONUNBUFFERED=1
 Environment=TZ=Asia/Shanghai
 Environment=OUT_HTML=/dev/shm/rss-hub/ai-brief.html
 Environment=AI_ACCUM_PATH=/dev/shm/rss-hub/ai-accum.json
-# 1.27.0 线上实测：Gemma 4 在 OpenRouter 免费档持续 429，主模型改成实测可用的 flint；
-# 备模型按 429/空正文依次尝试，全挂才走下面的 Cloudflare 免费档。改模型只改这两个变量。
+# 生产三层链：Pollinations 匿名 → 智谱 GLM（有 key 才走）→ Cloudflare（日门闩一天一次）。
+# 新平台默认关闭：只有 POLLINATIONS_USE_KEY=1 且 POLLINATIONS_API_KEY 非空才切带 key 端点。
+Environment=POLLINATIONS_USE_KEY=0
+# CF 仅在 SGT 夜间档放行（20-23，含端点）；白天全挂也保上一期、不消耗当天额度。
+Environment=AI_BRIEF_CF_HOURS=20-23
+Environment=AI_BRIEF_CF_GATE=/dev/shm/rss-hub/.cf-brief-day
+# OpenRouter 为实验可选位（P1/排障用），默认关闭；下列两个模型变量仅实验链生效。
+Environment=AI_BRIEF_USE_OPENROUTER=0
 Environment=OPENROUTER_MODEL=recursive/flint-v1.1:free
 Environment=OPENROUTER_FALLBACK_MODELS=baidu/ernie-5.5-flash-preview:free,nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
 Environment=LLM_MODEL=@cf/meta/llama-3.1-8b-instruct-fp8-fast
-# 主通道 key 在 openrouter.env（权限 600，不进仓库）；兜底 CF token 在 llm.env。
-# 缺 key / 报错 / 限流自动降级；两路都失败保留上一期页面。
+# 智谱 key 在 zhipu.env、可选新平台 key 在 pollinations.env、CF token 在 llm.env，
+# 均为权限 600、不进仓库；缺 key 时跳过对应层，三层全挂保留上一期页面。
+EnvironmentFile=-/home/user/site/zhipu.env
+EnvironmentFile=-/home/user/site/pollinations.env
 EnvironmentFile=-/home/user/site/openrouter.env
 EnvironmentFile=-/home/user/site/llm.env
 # 保证输出目录存在（moreaix-site 也会建，这里幂等兜底；/dev/shm 重启即空）。

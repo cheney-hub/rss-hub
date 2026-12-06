@@ -24,6 +24,11 @@ RULES = [
     (r"(?i)\b(pass(?:word|wd)?|pwd|secret)\s*[:=]\s*"
      r"(?!os\.environ|os\.getenv|environ\[)['\"]?[^\s'\"#]{6,}", "明文口令"),
     (r"(?i)\bauthorization\s*:\s*bearer\s+[A-Za-z0-9._-]{20,}", "Bearer 令牌"),
+    # Pollinations `sk_` 下划线前缀与 OpenRouter `sk-or-v1-` 连字符形态。
+    # 省略号不是字母数字，文档里的 `sk-or-v1-...` 占位说明不会被误伤。
+    (r"(?i)\bsk[-_][A-Za-z0-9_-]{20,}\b", "Pollinations / OpenRouter key"),
+    # 智谱 BigModel：32 位小写十六进制 + 点 + 至少 20 位字母数字。
+    (r"\b[0-9a-f]{32}\.[A-Za-z0-9]{20,}\b", "智谱 BigModel key"),
 ]
 SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv"}
 SKIP_FILES = {"tools/check_secrets.py"}

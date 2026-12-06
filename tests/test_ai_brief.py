@@ -1,8 +1,8 @@
 """独立新增的近 4 小时 AI 中文简报页（Pi/ai_brief.py）离线测试。
 
 用打桩代替真实 LLM 调用；**不触碰旧 ai-digest 页的任何断言**（那些仍在
-tests/test_ai_digest.py 里）。覆盖窗口过滤、双通道降级、清洗转义、页面元信息
-与「条目不足/两路失败保留上一期」的兜底。
+tests/test_ai_digest.py 里）。覆盖窗口过滤、三层降级链（Pollinations→智谱→CF）、
+Cloudflare 日门闩、清洗转义、页面元信息与「条目不足/全挂保留上一期」的兜底。
 """
 import io
 import json
@@ -24,6 +24,26 @@ import ai_summary as AS  # noqa: E402
 _OTHER_PAGES = ("index.html", "screen.html", "board.html", "subscribe.html",
                 "ai-digest.html")
 
+# 生产默认只在夜间放行 CF；历史用例不依赖真实时钟，统一放开。
+# 夜间档行为由 TestThreeTierChain 的专门用例（显式 env）覆盖。
+_CF_HOURS_PRODUCTION_DEFAULT = AS.CF_HOURS_DEFAULT
+
+
+def setUpModule():
+    AS.CF_HOURS_DEFAULT = "00-23"
+
+
+def _fixed_datetime(hour):
+    """返回可 patch 到 AS.datetime 的定点时钟（SGT 指定小时）。"""
+    fixed = datetime(2026, 12, 6, hour, 0, tzinfo=AS.SGT)
+
+    class FixedDatetime(object):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed
+
+    return FixedDatetime
+
 
 def _recent_date(minutes_ago=0):
     """当前时刻的 RFC822 日期（带本机偏移，窗口按绝对时刻比较）。"""
@@ -41,6 +61,20 @@ def _write_accum(tmp, items):
     with open(p, "w", encoding="utf-8") as f:
         json.dump({"date": AD._today_local(), "items": items}, f, ensure_ascii=False)
     return p
+
+
+class _FakeResp(io.BytesIO):
+    """urlopen 上下文管理器打桩：body 由构造时给定。"""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+def _payload(text="正文"):
+    return json.dumps({"choices": [{"message": {"content": text}}]}).encode("utf-8")
 
 
 class TestFilterRecentItems(unittest.TestCase):
@@ -136,6 +170,12 @@ class TestCleanSummary(unittest.TestCase):
         self.assertEqual(AS.clean_summary(["甲"]), "")
         self.assertEqual(AS.clean_summary("   "), "")
 
+    def test_pollinations_promotion_tail_removed(self):
+        raw = "第一段。\n\n第二段。\n\nPowered by pollinations.ai"
+        self.assertEqual(AS.clean_summary(raw), "第一段。\n\n第二段。")
+        # 正文里正常出现平台名不能被误删
+        self.assertIn("pollinations", AS.clean_summary("pollinations 推出新功能。"))
+
 
 class TestRenderSummaryHtml(unittest.TestCase):
     def test_summary_text_is_html_escaped(self):
@@ -170,19 +210,11 @@ class TestCallTextOpenaiRequest(unittest.TestCase):
     def test_openrouter_body_has_model_and_no_json_mode(self):
         captured = {}
 
-        class FakeResp(io.BytesIO):
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *a):
-                return False
-
         def fake_urlopen(req, timeout=0):
             captured["url"] = req.full_url
             captured["data"] = json.loads(req.data.decode("utf-8"))
             captured["headers"] = req.headers
-            return FakeResp(json.dumps(
-                {"choices": [{"message": {"content": "正文"}}]}).encode("utf-8"))
+            return _FakeResp(_payload())
 
         with mock.patch.object(AS.urllib.request, "urlopen", fake_urlopen):
             text = AS.call_text_openai(AS.OPENROUTER_ENDPOINT, "or-key",
@@ -191,29 +223,19 @@ class TestCallTextOpenaiRequest(unittest.TestCase):
         self.assertTrue(captured["url"].endswith("/api/v1/chat/completions"))
         self.assertEqual(captured["data"]["model"], AS.OPENROUTER_MODEL)
         self.assertNotIn("response_format", captured["data"])
-        # 1.27.0 BugFix：OpenRouter 免费模型带 temperature 会 content=None，必须不传
         self.assertNotIn("temperature", captured["data"])
         self.assertGreaterEqual(captured["data"]["max_tokens"], 1500)
         self.assertIn("Bearer or-key", str(captured["headers"]))
-        # urllib 会把 header 名规范化成 Http-referer / X-title，大小写不敏感地断言
         header_text = str(captured["headers"]).lower()
         self.assertIn("http-referer", header_text)
         self.assertIn("x-title", header_text)
 
     def test_empty_or_non_text_content_raises(self):
-        class FakeResp(io.BytesIO):
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *a):
-                return False
-
-        # 推理模型 token 耗尽时 content 常是 None / "" —— 都不能当作成功
         for content in (123, None, "", "   "):
             payload = json.dumps(
                 {"choices": [{"message": {"content": content}}]}).encode("utf-8")
             with mock.patch.object(AS.urllib.request, "urlopen",
-                                   lambda *a, **k: FakeResp(payload)):
+                                   lambda *a, **k: _FakeResp(payload)):
                 with self.assertRaises(ValueError):
                     AS.call_text_openai(AS.OPENROUTER_ENDPOINT, "or-key",
                                         AS.OPENROUTER_MODEL, AS.SUMMARY_SYSTEM, "提示词")
@@ -224,19 +246,9 @@ class TestCallTextOpenaiRequest(unittest.TestCase):
     def test_temperature_only_sent_when_explicitly_requested(self):
         captured = {}
 
-        class FakeResp(io.BytesIO):
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *a):
-                return False
-
-        payload = json.dumps(
-            {"choices": [{"message": {"content": "正文"}}]}).encode("utf-8")
-
         def fake_urlopen(req, timeout=0):
             captured["data"] = json.loads(req.data.decode("utf-8"))
-            return FakeResp(payload)
+            return _FakeResp(_payload())
 
         with mock.patch.object(AS.urllib.request, "urlopen", fake_urlopen):
             AS.call_text_openai(AS.OPENROUTER_ENDPOINT, "or-key", AS.OPENROUTER_MODEL,
@@ -248,6 +260,38 @@ class TestCallTextOpenaiRequest(unittest.TestCase):
                                 AS.SUMMARY_SYSTEM, "提示词", temperature=0.3)
         self.assertEqual(captured["data"]["temperature"], 0.3)
 
+    def test_extra_body_merged_into_request(self):
+        captured = {}
+
+        def fake_urlopen(req, timeout=0):
+            captured["data"] = json.loads(req.data.decode("utf-8"))
+            return _FakeResp(_payload())
+
+        extra = {"thinking": {"type": "disabled"}, "stream": False}
+        with mock.patch.object(AS.urllib.request, "urlopen", fake_urlopen):
+            AS.call_text_openai(AS.ZHIPU_ENDPOINT, "dummy", AS.ZHIPU_MODEL,
+                                AS.SUMMARY_SYSTEM, "提示词", extra_body=extra)
+        self.assertEqual(captured["data"]["thinking"], {"type": "disabled"})
+        self.assertIs(captured["data"]["stream"], False)
+        self.assertNotIn("response_format", captured["data"])
+
+    def test_include_system_false_sends_only_user_message(self):
+        captured = {}
+
+        def fake_urlopen(req, timeout=0):
+            captured["data"] = json.loads(req.data.decode("utf-8"))
+            return _FakeResp(_payload())
+
+        with mock.patch.object(AS.urllib.request, "urlopen", fake_urlopen):
+            AS.call_text_openai(AS.POLLINATIONS_ENDPOINT,
+                                AS.POLLINATIONS_PLACEHOLDER_KEY,
+                                AS.POLLINATIONS_MODEL, AS.SUMMARY_SYSTEM, "提示词",
+                                include_system=False, timeout=90)
+        messages = captured["data"]["messages"]
+        self.assertEqual(len(messages), 1)
+        self.assertEqual(messages[0]["role"], "user")
+        self.assertEqual(messages[0]["content"], "提示词")
+
     def test_cloudflare_keeps_temperature_while_openrouter_does_not(self):
         seen = []
 
@@ -255,28 +299,58 @@ class TestCallTextOpenaiRequest(unittest.TestCase):
             seen.append((base, temperature))
             return "正文"
 
-        with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": "or-key",
-                                          "LLM_API_KEY": "cf-key"}, clear=True), \
+        env = {"AI_BRIEF_USE_OPENROUTER": "1", "OPENROUTER_API_KEY": "or-key",
+               "LLM_API_KEY": "cf-key"}
+        with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake):
             AS.generate_summary("提示词", retries=1)
-        self.assertEqual(len(seen), 1)
         self.assertEqual(seen[0][0], AS.OPENROUTER_ENDPOINT)
-        self.assertIsNone(seen[0][1])  # OpenRouter 主通道不传 temperature
+        self.assertIsNone(seen[0][1])  # OpenRouter 实验链不传 temperature
 
         seen.clear()
-        with mock.patch.dict(os.environ, {"LLM_API_KEY": "cf-key"}, clear=True), \
+        gate = os.path.join(tempfile.mkdtemp(), "gate")
+        env = {"AI_BRIEF_CF_GATE": gate, "LLM_API_KEY": "cf-key"}
+        with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake):
-            AS.generate_summary("提示词", retries=1)
-        self.assertEqual(len(seen), 1)
+            AS._call_cloudflare_once("提示词")
         self.assertNotEqual(seen[0][0], AS.OPENROUTER_ENDPOINT)
         self.assertEqual(seen[0][1], AS._SUMMARY_TEMPERATURE)  # CF 维持原行为
 
 
 class TestGenerateSummaryRoutes(unittest.TestCase):
+    def test_default_uses_pollinations_first(self):
+        fake = mock.MagicMock(return_value="生产摘要")
+        env = {"OPENROUTER_API_KEY": "or-key", "LLM_API_KEY": "cf-key",
+               "LLM_MODEL": "cf-model", "ZHIPU_API_KEY": "dummy"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(AS, "call_text_openai", fake):
+            text, model, route = AS.generate_summary("提示词", retries=3)
+        self.assertEqual((text, model, route),
+                         ("生产摘要", AS.POLLINATIONS_MODEL, "Pollinations"))
+        self.assertEqual(fake.call_count, 1)  # 第一层成功就不再往下走
+        args = fake.call_args[0]
+        self.assertEqual(args[0], AS.POLLINATIONS_ENDPOINT)
+        self.assertEqual(args[1], AS.POLLINATIONS_PLACEHOLDER_KEY)
+        self.assertEqual(args[2], AS.POLLINATIONS_MODEL)
+        self.assertEqual(fake.call_args.kwargs["temperature"],
+                         AS._POLLINATIONS_TEMPERATURE)
+        self.assertIs(fake.call_args.kwargs["include_system"], False)
+        self.assertEqual(fake.call_args.kwargs["timeout"], AS._POLLINATIONS_TIMEOUT)
+
+    def test_all_three_routes_fail_returns_none(self):
+        fake = mock.MagicMock(side_effect=RuntimeError("down"))
+        env = {"ZHIPU_API_KEY": "dummy", "LLM_API_KEY": "cf-key"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(AS.time, "sleep"), \
+                mock.patch.object(AS, "call_text_openai", fake):
+            self.assertEqual(AS.generate_summary("提示词", retries=3),
+                             (None, "", ""))
+
     def test_primary_route_wins(self):
         fake = mock.MagicMock(return_value="主通道摘要")
-        with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": "or-key",
-                                          "LLM_API_KEY": "cf-key"}, clear=True), \
+        env = {"AI_BRIEF_USE_OPENROUTER": "1", "OPENROUTER_API_KEY": "or-key",
+               "LLM_API_KEY": "cf-key"}
+        with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake):
             text, model, route = AS.generate_summary("提示词", retries=1)
         self.assertEqual((text, model, route),
@@ -284,8 +358,10 @@ class TestGenerateSummaryRoutes(unittest.TestCase):
         self.assertEqual(fake.call_count, 1)
 
     def test_optional_model_override_is_used(self):
+        # 可选覆盖参数只在实验链生效；生产默认根本不走 OpenRouter
         fake = mock.MagicMock(return_value="定制模型摘要")
-        with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": "or-key"}, clear=True), \
+        env = {"AI_BRIEF_USE_OPENROUTER": "1", "OPENROUTER_API_KEY": "or-key"}
+        with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake):
             text, model, route = AS.generate_summary(
                 "提示词", retries=1, openrouter_model="google/custom:free")
@@ -312,8 +388,9 @@ class TestGenerateSummaryRoutes(unittest.TestCase):
                 raise RuntimeError("HTTP 429 temporarily rate-limited upstream")
             return "备模型摘要"
 
-        with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": "or-key",
-                                          "LLM_API_KEY": "cf-key"}, clear=True), \
+        env = {"AI_BRIEF_USE_OPENROUTER": "1", "OPENROUTER_API_KEY": "or-key",
+               "LLM_API_KEY": "cf-key"}
+        with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake):
             text, model, route = AS.generate_summary("提示词", retries=1)
         self.assertEqual((text, model, route), ("备模型摘要", seen[-1], "OpenRouter"))
@@ -329,14 +406,16 @@ class TestGenerateSummaryRoutes(unittest.TestCase):
                 raise ValueError("模型返回的 content 为空或不是文本")
             return "换模型后的正文"
 
-        with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": "or-key",
-                                          "LLM_API_KEY": "cf-key"}, clear=True), \
+        env = {"AI_BRIEF_USE_OPENROUTER": "1", "OPENROUTER_API_KEY": "or-key",
+               "LLM_API_KEY": "cf-key"}
+        with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake):
             text, model, route = AS.generate_summary("提示词", retries=1)
         self.assertEqual((text, model, route), ("换模型后的正文", seen[-1], "OpenRouter"))
         self.assertEqual(len(seen), 2)
 
     def test_all_openrouter_models_fail_then_cloudflare(self):
+        gate = os.path.join(tempfile.mkdtemp(), "gate")
         seen = []
 
         def fake(base, key, model, system, prompt, temperature=None):
@@ -345,23 +424,27 @@ class TestGenerateSummaryRoutes(unittest.TestCase):
                 raise RuntimeError("HTTP 429")
             return "CF 兜底摘要"
 
-        with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": "or-key",
-                                          "LLM_API_KEY": "cf-key",
-                                          "LLM_MODEL": "cf-model"}, clear=True), \
+        env = {"AI_BRIEF_USE_OPENROUTER": "1", "OPENROUTER_API_KEY": "or-key",
+               "AI_BRIEF_CF_GATE": gate, "LLM_API_KEY": "cf-key",
+               "LLM_MODEL": "cf-model"}
+        with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake):
             text, model, route = AS.generate_summary("提示词", retries=1)
         self.assertEqual((text, model, route), ("CF 兜底摘要", "cf-model", "Cloudflare"))
         self.assertEqual(len(seen), 4)  # 主 + 两个备模型 + CF
 
     def test_missing_primary_key_uses_fallback(self):
+        gate = os.path.join(tempfile.mkdtemp(), "gate")
         fake = mock.MagicMock(return_value="兜底摘要")
-        with mock.patch.dict(os.environ, {"LLM_API_KEY": "cf-key",
-                                          "LLM_MODEL": "cf-model"}, clear=True), \
+        env = {"AI_BRIEF_USE_OPENROUTER": "1", "AI_BRIEF_CF_GATE": gate,
+               "LLM_API_KEY": "cf-key", "LLM_MODEL": "cf-model"}
+        with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake):
             text, model, route = AS.generate_summary("提示词", retries=1)
         self.assertEqual((text, model, route), ("兜底摘要", "cf-model", "Cloudflare"))
 
     def test_primary_error_uses_fallback(self):
+        gate = os.path.join(tempfile.mkdtemp(), "gate")
         seen = []
 
         def fake(base, key, model, system, prompt, temperature=None):
@@ -370,10 +453,10 @@ class TestGenerateSummaryRoutes(unittest.TestCase):
                 raise RuntimeError("429")
             return "兜底摘要"
 
-        with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": "or-key",
-                                          "OPENROUTER_FALLBACK_MODELS": "",
-                                          "LLM_API_KEY": "cf-key",
-                                          "LLM_MODEL": "cf-model"}, clear=True), \
+        env = {"AI_BRIEF_USE_OPENROUTER": "1", "OPENROUTER_API_KEY": "or-key",
+               "OPENROUTER_FALLBACK_MODELS": "", "AI_BRIEF_CF_GATE": gate,
+               "LLM_API_KEY": "cf-key", "LLM_MODEL": "cf-model"}
+        with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake):
             text, model, route = AS.generate_summary("提示词", retries=1)
         self.assertEqual((text, model, route), ("兜底摘要", "cf-model", "Cloudflare"))
@@ -381,11 +464,302 @@ class TestGenerateSummaryRoutes(unittest.TestCase):
 
     def test_both_routes_fail_returns_none(self):
         fake = mock.MagicMock(side_effect=RuntimeError("down"))
-        with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": "or-key",
-                                          "LLM_API_KEY": "cf-key"}, clear=True), \
+        env = {"AI_BRIEF_USE_OPENROUTER": "1", "OPENROUTER_API_KEY": "or-key",
+               "LLM_API_KEY": "cf-key"}
+        with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake):
             self.assertEqual(AS.generate_summary("提示词", retries=1),
                              (None, "", ""))
+
+
+class TestThreeTierChain(unittest.TestCase):
+    """三层默认链：Pollinations → 智谱 → CF（日门闩）。"""
+
+    def test_pollinations_success_skips_other_layers(self):
+        fake = mock.MagicMock(return_value="第一层正文")
+        env = {"ZHIPU_API_KEY": "dummy", "LLM_API_KEY": "cf-key"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(AS, "call_text_openai", fake):
+            result = AS.generate_summary("提示词")
+        self.assertEqual(result, ("第一层正文", AS.POLLINATIONS_MODEL, "Pollinations"))
+        self.assertEqual(fake.call_count, 1)
+
+    def test_pollinations_failure_goes_to_zhipu(self):
+        gate = os.path.join(tempfile.mkdtemp(), "gate")
+        seen = []
+
+        def fake(base, key, model, system, prompt, temperature=None, **kwargs):
+            seen.append(base)
+            if base == AS.POLLINATIONS_ENDPOINT:
+                raise RuntimeError("402 FREE_LIMIT")
+            return "智谱正文"
+
+        env = {"ZHIPU_API_KEY": "dummy", "AI_BRIEF_CF_GATE": gate,
+               "LLM_API_KEY": "cf-key"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(AS.time, "sleep"), \
+                mock.patch.object(AS, "call_text_openai", fake):
+            result = AS.generate_summary("提示词")
+        self.assertEqual(result, ("智谱正文", AS.ZHIPU_MODEL, "Zhipu"))
+        self.assertEqual(seen[0], AS.POLLINATIONS_ENDPOINT)
+        self.assertEqual(seen[-1], AS.ZHIPU_ENDPOINT)  # 重试耗尽才进第二层
+        self.assertLessEqual(len(seen), 1 + AS._POLLINATIONS_MAX_RETRIES + 1)
+
+    def test_zhipu_without_key_skips_to_cloudflare(self):
+        gate = os.path.join(tempfile.mkdtemp(), "gate")
+        seen = []
+
+        def fake(base, key, model, system, prompt, temperature=None, **kwargs):
+            seen.append(base)
+            if base == AS.POLLINATIONS_ENDPOINT:
+                raise RuntimeError("503")
+            return "兜底正文"
+
+        env = {"AI_BRIEF_CF_GATE": gate, "LLM_API_KEY": "cf-key",
+               "LLM_MODEL": "cf-model"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(AS.time, "sleep"), \
+                mock.patch.object(AS, "call_text_openai", fake):
+            result = AS.generate_summary("提示词")
+        self.assertEqual(result, ("兜底正文", "cf-model", "Cloudflare"))
+        self.assertEqual(seen[0], AS.POLLINATIONS_ENDPOINT)
+        # 末层确实被调用：最后一次不是前两层端点
+        self.assertNotIn(seen[-1], (AS.POLLINATIONS_ENDPOINT, AS.ZHIPU_ENDPOINT))
+        self.assertNotIn(AS.ZHIPU_ENDPOINT, seen)  # 无 key 整层跳过
+
+    def test_three_tiers_all_fail_returns_none(self):
+        gate = os.path.join(tempfile.mkdtemp(), "gate")
+        fake = mock.MagicMock(side_effect=RuntimeError("down"))
+        env = {"ZHIPU_API_KEY": "dummy", "AI_BRIEF_CF_GATE": gate,
+               "LLM_API_KEY": "cf-key"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(AS.time, "sleep"), \
+                mock.patch.object(AS, "call_text_openai", fake):
+            self.assertEqual(AS.generate_summary("提示词"), (None, "", ""))
+
+    def test_cf_gate_same_day_skips(self):
+        gate = os.path.join(tempfile.mkdtemp(), "gate")
+        with open(gate, "w", encoding="utf-8") as f:
+            f.write(datetime.now(AS.SGT).strftime("%Y-%m-%d"))
+        fake = mock.MagicMock(return_value="不该被调用")
+        env = {"AI_BRIEF_CF_GATE": gate, "LLM_API_KEY": "cf-key"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(AS, "call_text_openai", fake):
+            self.assertIsNone(AS._call_cloudflare_once("提示词"))
+        fake.assert_not_called()
+
+    def test_cf_gate_next_day_resets(self):
+        gate = os.path.join(tempfile.mkdtemp(), "gate")
+        yesterday = (datetime.now(AS.SGT) - timedelta(days=1)).strftime("%Y-%m-%d")
+        with open(gate, "w", encoding="utf-8") as f:
+            f.write(yesterday)
+        fake = mock.MagicMock(return_value="跨日正文")
+        env = {"AI_BRIEF_CF_GATE": gate, "LLM_API_KEY": "cf-key"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(AS, "call_text_openai", fake):
+            result = AS._call_cloudflare_once("提示词")
+        self.assertEqual(result[0], "跨日正文")
+        self.assertEqual(fake.call_count, 1)
+        self.assertEqual(open(gate, encoding="utf-8").read().strip(),
+                         datetime.now(AS.SGT).strftime("%Y-%m-%d"))
+
+    def test_cf_gate_written_even_when_call_fails(self):
+        gate = os.path.join(tempfile.mkdtemp(), "gate")
+        fake = mock.MagicMock(side_effect=RuntimeError("CF down"))
+        env = {"AI_BRIEF_CF_GATE": gate, "LLM_API_KEY": "cf-key"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(AS, "call_text_openai", fake):
+            self.assertIsNone(AS._call_cloudflare_once("提示词"))
+        self.assertEqual(open(gate, encoding="utf-8").read().strip(),
+                         datetime.now(AS.SGT).strftime("%Y-%m-%d"))
+        # 同一天再调一次直接跳过，不会重试风暴
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(AS, "call_text_openai", fake):
+            self.assertIsNone(AS._call_cloudflare_once("提示词"))
+        self.assertEqual(fake.call_count, 1)
+
+    def test_cf_hours_production_default_is_night_only(self):
+        self.assertEqual(_CF_HOURS_PRODUCTION_DEFAULT, "20-23")
+
+    def test_daytime_skips_cloudflare_without_consuming_day_gate(self):
+        gate = os.path.join(tempfile.mkdtemp(), "gate")
+        seen = []
+
+        def fake(base, key, model, system, prompt, temperature=None, **kwargs):
+            seen.append(base)
+            if base in (AS.POLLINATIONS_ENDPOINT, AS.ZHIPU_ENDPOINT):
+                raise RuntimeError("upstream down")
+            return "不该被调用的 CF 正文"
+
+        env = {"AI_BRIEF_CF_HOURS": "20-23", "ZHIPU_API_KEY": "dummy",
+               "AI_BRIEF_CF_GATE": gate, "LLM_API_KEY": "cf-key"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(AS, "datetime", _fixed_datetime(12)), \
+                mock.patch.object(AS.time, "sleep"), \
+                mock.patch.object(AS, "call_text_openai", fake):
+            result = AS.generate_summary("提示词")
+        self.assertEqual(result, (None, "", ""))
+        self.assertTrue(all(b in (AS.POLLINATIONS_ENDPOINT, AS.ZHIPU_ENDPOINT)
+                            for b in seen))
+        self.assertFalse(os.path.exists(gate))  # 白天不消耗当天额度
+
+    def test_night_hours_calls_cloudflare_once(self):
+        gate = os.path.join(tempfile.mkdtemp(), "gate")
+        seen = []
+
+        def fake(base, key, model, system, prompt, temperature=None, **kwargs):
+            seen.append(base)
+            if base in (AS.POLLINATIONS_ENDPOINT, AS.ZHIPU_ENDPOINT):
+                raise RuntimeError("upstream down")
+            return "夜间兜底正文"
+
+        env = {"AI_BRIEF_CF_HOURS": "20-23", "ZHIPU_API_KEY": "dummy",
+               "AI_BRIEF_CF_GATE": gate, "LLM_API_KEY": "cf-key",
+               "LLM_MODEL": "cf-model"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(AS, "datetime", _fixed_datetime(20)), \
+                mock.patch.object(AS.time, "sleep"), \
+                mock.patch.object(AS, "call_text_openai", fake):
+            result = AS.generate_summary("提示词")
+        self.assertEqual(result, ("夜间兜底正文", "cf-model", "Cloudflare"))
+        self.assertNotIn(seen[-1], (AS.POLLINATIONS_ENDPOINT, AS.ZHIPU_ENDPOINT))
+        self.assertEqual(open(gate, encoding="utf-8").read().strip(), "2026-12-06")
+
+    def test_night_hours_skips_when_day_gate_already_taken(self):
+        gate = os.path.join(tempfile.mkdtemp(), "gate")
+        with open(gate, "w", encoding="utf-8") as f:
+            f.write("2026-12-06")
+        fake = mock.MagicMock(return_value="不该被调用")
+        env = {"AI_BRIEF_CF_HOURS": "20-23", "AI_BRIEF_CF_GATE": gate,
+               "LLM_API_KEY": "cf-key"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(AS, "datetime", _fixed_datetime(20)), \
+                mock.patch.object(AS, "call_text_openai", fake):
+            self.assertIsNone(AS._call_cloudflare_once("提示词"))
+        fake.assert_not_called()
+
+    def test_classic_endpoint_is_complete_url_without_subpath(self):
+        captured = {}
+
+        def fake_urlopen(req, timeout=0):
+            captured["url"] = req.full_url
+            return _FakeResp(_payload("正文"))
+
+        with mock.patch.object(AS.urllib.request, "urlopen", fake_urlopen):
+            AS._call_pollinations("提示词")
+        self.assertEqual(captured["url"], AS.POLLINATIONS_ENDPOINT)
+        self.assertTrue(captured["url"].endswith("/openai"))
+
+    def test_new_platform_model_uses_publisher_format(self):
+        self.assertEqual(AS.POLLINATIONS_KEY_MODEL,
+                         "z-ai/glm-5.3-flash,qwen/qwen3.8-flash")
+
+    def test_zhipu_body_has_thinking_disabled_and_no_response_format(self):
+        captured = {}
+
+        def fake_urlopen(req, timeout=0):
+            captured["data"] = json.loads(req.data.decode("utf-8"))
+            captured["url"] = req.full_url
+            return _FakeResp(_payload("智谱正文"))
+
+        env = {"ZHIPU_API_KEY": "dummy"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(AS.urllib.request, "urlopen", fake_urlopen):
+            result = AS._call_zhipu("提示词")
+        self.assertEqual(result[0], "智谱正文")
+        self.assertEqual(captured["data"]["thinking"], {"type": "disabled"})
+        self.assertIs(captured["data"]["stream"], False)
+        self.assertNotIn("response_format", captured["data"])
+        self.assertTrue(captured["url"].endswith("/v4/chat/completions"))
+
+    def test_zhipu_accepts_bigmodel_key_alias(self):
+        fake = mock.MagicMock(return_value="别名 key 正文")
+        env = {"BIGMODEL_API_KEY": "dummy"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(AS, "call_text_openai", fake):
+            self.assertEqual(AS._call_zhipu("提示词")[0], "别名 key 正文")
+        self.assertEqual(fake.call_args[0][1], "dummy")
+
+    def test_zhipu_ignores_reasoning_content(self):
+        payload = json.dumps({"choices": [{"message": {
+            "content": None, "reasoning_content": "不能当正文"}}]}).encode("utf-8")
+        with mock.patch.dict(os.environ, {"ZHIPU_API_KEY": "dummy"}, clear=True), \
+                mock.patch.object(AS.urllib.request, "urlopen",
+                                  lambda *a, **k: _FakeResp(payload)):
+            self.assertIsNone(AS._call_zhipu("提示词"))
+
+    def test_pollinations_402_retries_then_success(self):
+        seen = []
+
+        def fake_urlopen(req, timeout=0):
+            seen.append(1)
+            if len(seen) == 1:
+                raise AS.urllib.error.HTTPError(
+                    req.full_url, 402, "FREE_LIMIT", {},
+                    io.BytesIO(b'{"message":"Retry after 2s"}'))
+            return _FakeResp(_payload("重试后正文"))
+
+        with mock.patch.object(AS.urllib.request, "urlopen", fake_urlopen), \
+                mock.patch.object(AS.time, "sleep") as sleeper:
+            result = AS._call_pollinations("提示词")
+        self.assertEqual(result[0], "重试后正文")
+        self.assertEqual(len(seen), 2)
+        self.assertGreaterEqual(sleeper.call_args[0][0], 5.0)
+
+    def test_pollinations_503_retries_then_success(self):
+        seen = []
+
+        def fake_urlopen(req, timeout=0):
+            seen.append(1)
+            if len(seen) == 1:
+                raise AS.urllib.error.HTTPError(
+                    req.full_url, 503, "SERVICE_UNAVAILABLE", {}, io.BytesIO(b""))
+            return _FakeResp(_payload("恢复后正文"))
+
+        with mock.patch.object(AS.urllib.request, "urlopen", fake_urlopen), \
+                mock.patch.object(AS.time, "sleep") as sleeper:
+            result = AS._call_pollinations("提示词")
+        self.assertEqual(result[0], "恢复后正文")
+        self.assertEqual(len(seen), 2)
+        self.assertGreaterEqual(sleeper.call_args[0][0], 10.0)
+        self.assertLessEqual(sleeper.call_args[0][0], 15.0)
+
+    def test_pollinations_429_retries_with_retry_after_header(self):
+        seen = []
+
+        def fake_urlopen(req, timeout=0):
+            seen.append(1)
+            if len(seen) == 1:
+                raise AS.urllib.error.HTTPError(
+                    req.full_url, 429, "TOO_MANY_REQUESTS",
+                    {"Retry-After": "7"}, io.BytesIO(b""))
+            return _FakeResp(_payload("429 后正文"))
+
+        with mock.patch.object(AS.urllib.request, "urlopen", fake_urlopen), \
+                mock.patch.object(AS.time, "sleep") as sleeper:
+            result = AS._call_pollinations("提示词")
+        self.assertEqual(result[0], "429 后正文")
+        self.assertEqual(len(seen), 2)
+        self.assertGreaterEqual(sleeper.call_args[0][0], 10.0)
+
+    def test_pollinations_key_platform_when_switch_on(self):
+        fake = mock.MagicMock(return_value="新平台正文")
+        env = {"POLLINATIONS_USE_KEY": "1", "POLLINATIONS_API_KEY": "dummy"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(AS, "call_text_openai", fake):
+            result = AS._call_pollinations("提示词")
+        self.assertEqual(result[:2], ("新平台正文", AS.POLLINATIONS_KEY_MODEL))
+        self.assertEqual(fake.call_args[0][0], AS.POLLINATIONS_KEY_ENDPOINT)
+        self.assertEqual(fake.call_args[0][1], "dummy")
+
+    def test_pollinations_key_switch_without_key_uses_anonymous(self):
+        fake = mock.MagicMock(return_value="匿名正文")
+        env = {"POLLINATIONS_USE_KEY": "1"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(AS, "call_text_openai", fake):
+            result = AS._call_pollinations("提示词")
+        self.assertEqual(result[1], AS.POLLINATIONS_MODEL)
+        self.assertEqual(fake.call_args[0][1], AS.POLLINATIONS_PLACEHOLDER_KEY)
 
 
 class TestBriefMain(unittest.TestCase):
@@ -396,7 +770,8 @@ class TestBriefMain(unittest.TestCase):
         items = [_item("近讯%d" % i, i + 1) for i in range(n)]
         accum = _write_accum(tmp, items)
         env = {"OUT_HTML": out, "AI_ACCUM_PATH": accum,
-               "OPENROUTER_MODEL": AS.OPENROUTER_MODEL}
+               "OPENROUTER_MODEL": AS.OPENROUTER_MODEL,
+               "AI_BRIEF_CF_GATE": os.path.join(tmp, "cf-day-gate")}
         if or_key is not None:
             env["OPENROUTER_API_KEY"] = or_key
         if cf_key is not None:
@@ -407,20 +782,22 @@ class TestBriefMain(unittest.TestCase):
     def _run(self, env, fake):
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AD, "_LLM_RETRIES", 1), \
+                mock.patch.object(AS.time, "sleep"), \
                 mock.patch.object(AS, "call_text_openai", fake):
             return AB.main()
 
-    def test_main_uses_openrouter_as_primary(self):
+    def test_main_uses_pollinations_by_default(self):
         tmp = tempfile.mkdtemp()
         out, env, _ = self._setup(tmp)
         fake = mock.MagicMock(return_value="第一段摘要。\n\n第二段摘要。")
         self.assertEqual(self._run(env, fake), 0)
         args = fake.call_args[0]
-        self.assertTrue(args[0].startswith("https://" + "openrouter.ai/api/v1"))
-        self.assertEqual(args[2], AS.OPENROUTER_MODEL)
+        self.assertEqual(args[0], AS.POLLINATIONS_ENDPOINT)  # 生产第一层
+        self.assertEqual(args[2], AS.POLLINATIONS_MODEL)
+        self.assertEqual(fake.call_count, 1)
         page = open(out, encoding="utf-8").read()
         self.assertIn("第一段摘要。", page)
-        self.assertIn("OpenRouter", page)
+        self.assertIn("Pollinations", page)
 
     def test_page_reports_window_count_model_version_and_new_canonical(self):
         tmp = tempfile.mkdtemp()
@@ -430,24 +807,25 @@ class TestBriefMain(unittest.TestCase):
         page = open(out, encoding="utf-8").read()
         self.assertIn("5 条 RSS 条目", page)
         self.assertIn("窗口", page)
-        self.assertIn(AS.OPENROUTER_MODEL, page)
+        self.assertIn(AS.POLLINATIONS_MODEL, page)
         self.assertIn("v" + AS.AI_PAGE_VERSION, page)
         self.assertIn(AS.CANONICAL, page)
 
-    def test_main_falls_back_to_cf_when_openrouter_key_missing(self):
+    def test_main_ignores_openrouter_key_by_default(self):
+        # 生产默认根本不看 OpenRouter key：即使配了也只走三层链第一层
         tmp = tempfile.mkdtemp()
-        out, env, _ = self._setup(tmp, or_key=None)
-        fake = mock.MagicMock(return_value="缺 key 后的兜底摘要")
+        out, env, _ = self._setup(tmp, or_key="or-key")
+        fake = mock.MagicMock(return_value="生产摘要")
         self.assertEqual(self._run(env, fake), 0)
         self.assertEqual(fake.call_count, 1)
-        self.assertEqual(fake.call_args[0][2], "cf-model")
+        self.assertEqual(fake.call_args[0][0], AS.POLLINATIONS_ENDPOINT)
         page = open(out, encoding="utf-8").read()
-        self.assertIn("缺 key 后的兜底摘要", page)
-        self.assertIn("Cloudflare", page)
+        self.assertIn("生产摘要", page)
 
-    def test_main_falls_back_on_openrouter_error(self):
+    def test_experimental_chain_falls_back_on_openrouter_error(self):
         tmp = tempfile.mkdtemp()
         out, env, _ = self._setup(tmp)
+        env["AI_BRIEF_USE_OPENROUTER"] = "1"  # 实验开关才走这条链
         env["OPENROUTER_FALLBACK_MODELS"] = ""  # 单独验证「主模型挂 → CF 兜底」
         seen = []
 
@@ -463,9 +841,10 @@ class TestBriefMain(unittest.TestCase):
         self.assertIn("降级后的摘要", page)
         self.assertIn("Cloudflare", page)
 
-    def test_main_honors_openrouter_model_env(self):
+    def test_experimental_chain_honors_openrouter_model_env(self):
         tmp = tempfile.mkdtemp()
         out, env, _ = self._setup(tmp)
+        env["AI_BRIEF_USE_OPENROUTER"] = "1"
         env["OPENROUTER_MODEL"] = "google/custom:free"
         fake = mock.MagicMock(return_value="定制模型摘要")
         self.assertEqual(self._run(env, fake), 0)
@@ -580,6 +959,7 @@ class TestBriefMain(unittest.TestCase):
                 mock.patch.object(AD, "_today_local", lambda: "2026-12-06"), \
                 mock.patch.object(AD, "_LLM_RETRIES", 1), \
                 mock.patch.object(AB, "_log", logs), \
+                mock.patch.object(AS.time, "sleep"), \
                 mock.patch.object(AS, "call_text_openai", fake):
             self.assertEqual(AB.main(), 0)
         self.assertTrue(any("跨零点" in str(c) for c in logs.call_args_list))

@@ -1,6 +1,6 @@
 # rss-hub · RSS 聚合头条
 
-> 当前版本 **v1.27.0**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
+> 当前版本 **v1.27.2**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
 >
 > **专为 [Dot (Quote/0)](https://dot.mindreset.tech/docs/quote_0) 墨水屏设备开发**——
 > 一款基于 ESP32-C3 的 2.13 寸黑白墨水屏桌面设备。输出按它的真实显示链路做过专门适配：
@@ -92,7 +92,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── rotate_screen.py     #   显示时间线：读 feed.xml → 选一条 → 写 feed-wrap.xml（不联网、不抓源）
 │   ├── ai_digest.py         #   旧 AI 重点页：每小时从当日池挑 20 条 + 一句话理由（1.27.0 零改动）
 │   ├── ai_brief.py          #   1.27.0 独立新增：近 4 小时中文简报页 → ai-brief.html（不碰旧页）
-│   ├── ai_summary.py        #   共享组件：窗口过滤 / 中文简报提示词 / OpenRouter→CF / 清洗渲染
+│   ├── ai_summary.py        #   共享组件：窗口过滤 / 中文简报提示词 / 生产三层链 Pollinations Classic 匿名→智谱→CF（仅夜间档+日门闩，实验 OpenRouter）/ 清洗渲染
 │   ├── serve.py             #   静态服务：一份实例（8081）走 Tunnel，--alias 分流 / /rss /kindle
 │   ├── deploy.sh            #   只装本目录的脚本与单元，不碰 Kindle
 │   ├── services/            #   systemd 单元（抓取 / 轮播 / 静态服务）
@@ -123,7 +123,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── audit_source_dates.py   # 源时间戳体检：逐个源量它的发布时间能不能信
 │   ├── gate_contracts.py        # 跨文件契约：版本 / workflow 调参 / timer 节拍 / 用例数 ↔ 文档 / 快照目录
 │   └── sim_rotate.py            # 24 小时轮播仿真（新鲜度 / 覆盖率 / 名次 / 落后片数）
-├── tests/                   # 561 个用例，零依赖、不联网（数量由门禁核对，别手改）
+├── tests/                   # 591 个用例，零依赖、不联网（数量由门禁核对，别手改）
 │   ├── test_arrival.py      #   27 例：时间不可信的排序修正（失真源 + 无源时间 + 未来时间三类，谁算「首次见到」、记忆链不断、污染首见丢弃）
 │   ├── test_audit_source_dates.py # 14 例：源时间戳体检判据（共用时钟 / 逐条改时间 / 未来时间 / 时钟偏差容忍）
 │   ├── test_core.py         #   58 例：抓取与序列化的核心行为（清洗、去重、解析、轮播稳态、workflow 参数契约）
@@ -132,14 +132,14 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── test_title_layout.py #   11 例：屏幕宽度折算与标题切点（数字不分家、不留行尾逗号）
 │   ├── test_title_translate.py # 19 例：英文标题机器译文（纯英文判定、可靠性五判据、Google→MyMemory 双通道降级、缓存含旧格式兼容、title_by 通道透出、完整版独立字段、设备版正文前置/余文顺序、译文实体清洗）
 │   ├── test_rotate_edge.py  #   39 例：轮播边界（时钟错乱、池子挤兑、参数极值、屏显串防连播）
-│   ├── test_gate.py         #   71 例：门禁自身的正反用例（检查项必须能红，否则等于没有；含独立 AI 简报 4 小时节拍与页脚版本契约）
+│   ├── test_gate.py         #   75 例：门禁自身的正反用例（检查项必须能红，否则等于没有；含独立 AI 简报 4 小时节拍与页脚版本契约、CF 夜间档与密钥门禁规则）
 ├── test_hardening.py    #   14 例：加固点回归（编码声明不可信、环境变量空串不崩、极端时间戳、清单超限不截断）
 │   ├── test_state_hygiene.py#   10 例：状态字段被写坏时的容错（列表与数值字段都不许把这一轮跑崩）
 │   ├── test_dedupe.py       #    4 例：跨源同题去重（标题身份、数字是否参与、字数门槛上下界）
 │   ├── test_golden.py       #    1 例：渲染输出与 golden.txt 按行比对（换行已归一）
 │   ├── test_pi_serve.py     #   66 例：静态服务（穿越、白名单、Host、限流、响应缓存、304、CORS、beacon、差异化缓存、gzip 压缩、HSTS、security.txt）
 │   ├── test_journal_snapshot.py # 16 例：每日日志快照（落盘位置、只留 3 份、按文件名清理、原子写、24h 窗口）
-│   ├── test_ai_brief.py    #  47 例：独立新增的近 4 小时中文简报页（date_raw 窗口过滤含跨零点/未来时间/过期/坏日期/100 条上限、摘要提示词只给编号+来源+短摘要且不要求 JSON、OpenRouter 请求体与 flint 主模型/可选覆盖/Referer+X-Title/max_tokens≥1500、429 换备模型/空 content 换备模型/主备全挂退 Cloudflare、缺 key 降级、正文清洗去围栏与 Markdown 标记、HTML 转义与段落渲染、页面元信息含窗口/条目数/通道/模型/版本与新 canonical、两路失败或空摘要保留上一期、条目不足不硬凑、指纹未变跳过/陈旧重算、占位页、跨零点日志、temperature 默认不传/显式可选且 CF 保留）
+│   ├── test_ai_brief.py    #  73 例：独立新增的近 4 小时中文简报页（date_raw 窗口过滤含跨零点/未来时间/过期/坏日期/100 条上限、摘要提示词只给编号+来源+短摘要且不要求 JSON、生产三层链 Pollinations Classic 匿名→智谱 GLM（有 key 才走）→Cloudflare 兜底（仅夜间档 20-23 + 日门闩一天一次）、402/503 退避重试、新平台 POLLINATIONS_USE_KEY=1 + POLLINATIONS_API_KEY 开关与缺 key 退回匿名、智谱 thinking:{"type":"disabled"} 请求体、CF 失败保上一期、实验开关 AI_BRIEF_USE_OPENROUTER=1 才走 OpenRouter 请求体与 flint 主模型/可选覆盖/Referer+X-Title/max_tokens≥1500/429 换备模型/空 content 换备模型/主备全挂退 Cloudflare、正文清洗去围栏与 Markdown 标记、HTML 转义与段落渲染、页面元信息含窗口/条目数/通道/模型/版本与新 canonical、三层全挂或空摘要保留上一期、条目不足不硬凑、指纹未变跳过/陈旧重算、占位页、跨零点日志、temperature 默认不传/显式可选且 CF 保留）
 │   ├── test_ai_digest.py   #  65 例：AI 重点页（feed 解析、提示词按后端区分对象/数组且要求回显选中标题、模型按标题回显映射（简繁归一/空格漂移容错/相似度兜底救轻微改写/idx 兜底/同条去重/改写过线即丢）、理由抄任何标题即判无效、≤10字精华渲染端硬截断、简繁对照表格式自检、时间统一新加坡时间、_keep_top 截断、当日滚动池 token 预算送选（预算内全收/超预算只留最新前缀/预算极小至少 1 条/main 按 550 预算只送 1 条且页面候选数同步）、语义近似去重（精确折叠/保留最新/阈值可调/main 集成折叠后送 AI）、JSON 截断容错（raw_decode 救回完整对象/围栏截断/无完整对象仍抛错/_extract 截断改走抢救/parse_response 直接容错原始串）、坏数值 env 不崩 import（subprocess 走真实启动路径）、渲染（文案报候选池尺寸而非结果数）、候选池指纹跳过未变源、自 canonical、无交叉链接、Gemini/OpenAI 请求构造、JSON 抠取健壮化含模型自选键名兜底、Gemini/OpenAI 两后端兜底、调用重试（一次失败二次成功真生成/两次都失败保上一期/key 预判日志如实）、AI 返回空仍保留上一期且 rc=0）
 │   ├── test_accum_update.py #    7 例：当日滚动池持续维护（首次合并装全量/幂等无重复/上限截断/零点重置丢弃旧池/空 feed 不写不崩/上限=0 即不限/不限时跨节拍持续增长）
 │   ├── test_pi_rotate_screen.py # 22 例：显示时间线（按需落盘、坏状态自愈、地址不写死、译文先于英文余文）
@@ -390,14 +390,17 @@ python3 build_feed.py
 
 ## 免费资源类型与维护方式（简述）
 
-1.27.0 新增的 AI 简报页（`moreaix.com/rss/ai-brief.html`，每 4 小时整点）用到四类免费资源：
-OpenRouter Free Tier（主通道，`recursive/flint-v1.1:free` + 两个备模型，429 很常见）、
-Cloudflare Workers AI 免费档（兜底）、Cloudflare Tunnel（公网出口）、
-GitHub Actions / Pages（CI 与静态页）；运行中产物放在 Pi 的 `/dev/shm` tmpfs，**重启即清空**。
-key 只在 `/home/user/site/openrouter.env` 与 `llm.env`（权限 600、不进仓库）。
-主模型 429 / 空正文就按 `OPENROUTER_FALLBACK_MODELS` 换模型，全挂退 Cloudflare，
-两路都失败保留上一期页面且退出码 0；上游模型改名只需改环境变量，不必改代码。
-排障看 `journalctl -u ai-brief.service` 的「换下一个模型 / 降级到 Cloudflare / 兜底：保留上一期页面」。
+1.27.0 新增的 AI 简报页（`moreaix.com/rss/ai-brief.html`，每 4 小时整点）走**生产三层链**：
+① **Pollinations Classic 匿名**（`openai-fast`，**真免费**、每 IP 45 秒 1 次限流）→
+② **智谱 GLM-4.7-Flash**（有 key 才走，官方标注输入/输出/缓存免费）→
+③ **Cloudflare Workers AI 兜底**（10,000 Neurons/天，**仅夜间档 + 日门闩一天一次**）。
+三层全挂 / 空正文 / 条目不足则**保留上一期页面、退出码 0**。
+另有 Cloudflare Tunnel（公网出口）、GitHub Actions / Pages（CI 与静态页）、Pi 的 `/dev/shm` tmpfs（运行中产物，**重启即清空**，由 `moreaix-site.service` 的 `Wants` 立即补页）。
+- **CF 仅夜间档**：`AI_BRIEF_CF_HOURS` 默认 `20-23`（SGT），白天档即使前两层全挂也不调 CF、直接保上一期、**不消耗当天额度**；夜间档才放行，且仍受日门闩 `AI_BRIEF_CF_GATE`（一天一次）约束。
+- **新平台非免费**：Pollinations 新平台 `sk_`（`gen.pollinations.ai/v1`）按 token 计费、非免费、默认关闭（`POLLINATIONS_USE_KEY=0`），仅为不限流的可选升级，模型用 publisher/model 格式（`z-ai/glm-5.3-flash,qwen/qwen3.8-flash`）；不计入免费资源。
+- **实验链**：OpenRouter Free Tier（`recursive/flint-v1.1:free` + 两个备模型）默认关闭（`AI_BRIEF_USE_OPENROUTER=0`），真机实测 reasoning 膨胀 / 日额度 429，**不建议生产开启**；显式设 `=1` 才走 OpenRouter→CF 链，供 P1 / 排障复用。
+key 只在 `/home/user/site/zhipu.env`（智谱）、`/home/user/site/pollinations.env`（新平台可选）、`/home/user/site/llm.env`（CF）、`/home/user/site/openrouter.env`（实验），均权限 600、不进仓库；日志不打印 key，用户自行轮换已暴露的 key。
+上游模型改名 / 夜间档 / 门闩都可只改环境变量，不必改代码。排障看 `journalctl -u ai-brief.service` 的三层链关键词。
 完整额度、权限、降级链与不可控性说明见 [OPERATIONS.md](OPERATIONS.md#免费资源类型与维护方式127-ai-简报页)。
 
 ## 开发与审查
@@ -405,7 +408,7 @@ key 只在 `/home/user/site/openrouter.env` 与 `llm.env`（权限 600、不进�
 改动代码前后跑这三条，全绿再提交（完整标准见 [CODE_REVIEW.md](CODE_REVIEW.md)）：
 
 ```bash
-python3 -m unittest discover -s tests -v    # 单测：561 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检）
+python3 -m unittest discover -s tests -v    # 单测：591 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检）
 python3 tools/review_check.py               # 审查门禁：文件/函数超限、裸 except、生成物漂移、文档脱节、版本号
 python3 tools/check_secrets.py              # 凭据扫描
 ```
@@ -453,7 +456,7 @@ python3 tools/golden_snapshot.py --write    # 更新基线
 | 位置 | 怎么看 |
 |---|---|
 | 当前版本 | [version.py](version.py) 的 `__version__`，本页顶部与 index / reader / screen 三个页面页脚同步显示 |
-| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.27.0` |
+| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.27.2` |
 | 线上 | `curl -s https://cheney-hub.github.io/rss-hub/feed.xml \| grep generator` |
 | 历史 | [CHANGELOG.md](CHANGELOG.md) |
 

@@ -22,9 +22,9 @@ sequenceDiagram
         M->>ST: save(Snapshot slot_end=窗口结束, prune(7d))
         ST->>FS: mkstemp → os.replace (SD)，删过期
         ST-->>M: ok
-        opt 有 OPENROUTER_API_KEY / LLM_API_KEY
+        opt 【P1 扩展位，P0 不执行】启用 AI 增强
             M->>AI: analyze(top_topics)  [RADAR_SYSTEM]
-            AI->>AS: call_text_openai(OpenRouter → CF 兜底)
+            AI->>AS: call_text_openai(默认三层链 Pollinations→智谱→CF日门闩；实验可选 OpenRouter→CF→保上一期)
             AS-->>AI: text / None
             AI-->>M: (dict|null, model, route)
         end
