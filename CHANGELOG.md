@@ -8,7 +8,19 @@
 
 ## [Unreleased]
 
-> 以下是本次发版 `1.28.6`（2026-12-06）的内容。
+> 以下是本次发版 `1.28.7`（2026-12-06）的内容。
+
+## [1.28.7] - 2026-12-06
+
+### **改进** Kindle 网页看板页脚新增「AI 摘要」入口
+
+- `kindle/kindle_page.py` 页脚在「手动刷新 · 看板图」后加 `AI 摘要`，指向
+  `https://moreaix.com/rss/ai-brief.html`。看板挂在 `/kindle` 前缀下，必须用绝对
+  地址，相对路径会落到不存在的 `/kindle/rss/`。
+- 地址走 `KINDLE_AI_BRIEF_URL` 环境变量（默认即上面的绝对地址），换域名不用改代码；
+  已写入 OPERATIONS 参数表，符合 H5「不硬编码外链」与 H8「env 有文档」门禁。
+- `tests/test_kindle_page.py` 补一例断言页脚入口是 https 绝对地址且指向 `/rss/ai-brief.html`
+  （20→21 例）；README 三处用例数同步到 657。feed 渲染输出未变，golden 基线不动。
 
 ## [1.28.6] - 2026-12-06
 

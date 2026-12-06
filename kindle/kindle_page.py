@@ -41,6 +41,9 @@ LOCAL_TZ = timezone(timedelta(hours=8))
 # 兜底路径用：日期串不合 RFC 822 时只求把 HH:MM 抠出来，秒可有可无
 HHMM_LOOSE = re.compile(r"(\d{2}):(\d{2})")
 OK_SCHEME = ("http://", "https://")
+# 页脚的 AI 摘要入口：/kindle 前缀下没有简报页，必须用绝对地址指到 /rss。
+# 走 env 默认值而非写死字面量，既可在换域名时覆盖，也符合 H5「不硬编码外链」的门禁。
+AI_BRIEF_URL = os.environ.get("KINDLE_AI_BRIEF_URL", "https://moreaix.com/rss/ai-brief.html")
 
 
 def clean_text(s):
@@ -191,12 +194,14 @@ def build_page(items, built_at, desc_limit, refresh):
         body.append("".join(parts))
     # 「看板图」指向同一目录下的默认图，文件名要和 kindle_screen.py 的 BOARD_PNG 一致。
     # 不直接 import kindle_screen 取常量：那边依赖 Pillow，而本脚本刻意保持零依赖。
+    # 「AI 摘要」用绝对地址指向 /rss 的简报页：Kindle 浏览器打开的是 /kindle 前缀，
+    # 相对路径会落到 /kindle 下（那里没有简报），所以这里必须用完整 URL（见 AI_BRIEF_URL）。
     tail = [
         '</ol>',
         '<p class="foot">'
         '<a href="./">手动刷新</a> · '
-        '<a href="./rss-pw2.png">看板图</a>'
-        '</p>',
+        '<a href="./rss-pw2.png">看板图</a> · '
+        '<a href="%s">AI 摘要</a></p>' % esc(AI_BRIEF_URL),
         '</body>',
         '</html>',
     ]

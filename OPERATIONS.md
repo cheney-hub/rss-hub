@@ -1,6 +1,6 @@
 # 运维手册
 
-当前版本 **v1.28.6**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
+当前版本 **v1.28.7**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
 
 ## 日常操作
 
@@ -117,6 +117,7 @@ python3 tools/gen_minute_workflow.py 13
 | `AI_RADAR_CLUSTER_SAMPLE` | `6` | **热点榜**：每个候选簇送 AI 的标题样本数；上限 40×6=240 条标题，按全局 1-based 编号。AI 返回的编号查映射取回**全部**原始成员，不是只取样本 |
 | `AI_RADAR_HEAT_HALF_LIFE_HOURS` | `12` | **热点榜**：热度半衰期小时数。`age` 钳在 0..窗口小时数，`heat = 篇数 × 来源数 × 0.5^(age/12)`，由本地确定性计算，绝不交给 AI |
 | `TITLE_CACHE` | `/dev/shm/rss-hub/title-translations.json` | 英文标题机器译文的缓存路径（tmpfs，不写 SD）。按标题 sha1 存 `{"zh":译文,"by":通道}`，同一条只翻一次；旧版纯字符串 value 仍可读（无通道名，**网页版**标注回退「机器译文」；设备版固定「译：」）。Google（translate-pa）主、MyMemory 兜底都免 key。文件坏/不可写都当空，不影响构建。改路径要同步 `title_translate._cache_path()` 的默认值（门禁核对） |
+| `KINDLE_AI_BRIEF_URL` | `https://moreaix.com/rss/ai-brief.html` | **Kindle 网页看板页脚的「AI 摘要」入口**：必须写完整绝对地址——看板挂在 `/kindle` 前缀下，相对路径会落到 `/kindle/rss/` 而不存在。换域名时改这里（`kindle_page.AI_BRIEF_URL` 的 env 默认值），不用改代码 |
 
 
 设备版还自动做了五件事，不用配：标题转纯文本（emoji / 箭头 / 零宽字符全摘掉）、

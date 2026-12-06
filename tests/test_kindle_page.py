@@ -204,6 +204,14 @@ class BuildPageTest(unittest.TestCase):
         self.assertIn('http-equiv="refresh" content="600"', page)
         self.assertIn("每 600 秒自动刷新", page)
 
+    def test_页脚带绝对地址的AI摘要入口(self):
+        """页脚链接必须是完整 URL：/kindle 前缀下没有 /rss 的简报页，相对路径会 404。"""
+        page = KP.build_page([("t", "", "01:00", "s", "")], 0, 120, 300)
+        self.assertIn('href="%s">AI 摘要</a>' % KP.AI_BRIEF_URL, page)
+        # 默认常量必须指到 /rss/ai-brief.html，且是 https 绝对地址（不是站内相对路径）
+        self.assertTrue(KP.AI_BRIEF_URL.startswith("https://"))
+        self.assertTrue(KP.AI_BRIEF_URL.endswith("/rss/ai-brief.html"))
+
     def test_正文里的译文以转义纯文本显示(self):
         """译文来自外部源，即使带尖括号也只能当字显示，不能变成可执行标记。"""
         page = KP.build_page(
