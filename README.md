@@ -1,6 +1,6 @@
 # rss-hub · RSS 聚合头条
 
-> 当前版本 **v1.27.2**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
+> 当前版本 **v1.28.0**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
 >
 > **专为 [Dot (Quote/0)](https://dot.mindreset.tech/docs/quote_0) 墨水屏设备开发**——
 > 一款基于 ESP32-C3 的 2.13 寸黑白墨水屏桌面设备。输出按它的真实显示链路做过专门适配：
@@ -93,6 +93,10 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── ai_digest.py         #   旧 AI 重点页：每小时从当日池挑 20 条 + 一句话理由（1.27.0 零改动）
 │   ├── ai_brief.py          #   1.27.0 独立新增：近 4 小时中文简报页 → ai-brief.html（不碰旧页）
 │   ├── ai_summary.py        #   共享组件：窗口过滤 / 中文简报提示词 / 生产三层链 Pollinations Classic 匿名→智谱→CF（仅夜间档+日门闩，实验 OpenRouter）/ 清洗渲染
+│   ├── hot_topics.py        #   1.28.0 新增：每小时热点榜入口，恒返回 0，原子写 ai-radar.json
+│   ├── hot_core.py          #   纯函数：同稿聚类（保留全部成员）/ n-gram / 热度公式 / 关键词与 AI 两种策略
+│   ├── hot_ai.py            #   事件归并：两路文本通道 + 严格 JSON 解析，零按天门闩
+│   ├── hot_render.py        #   热点榜 payload 组装与 JSON 序列化
 │   ├── serve.py             #   静态服务：一份实例（8081）走 Tunnel，--alias 分流 / /rss /kindle
 │   ├── deploy.sh            #   只装本目录的脚本与单元，不碰 Kindle
 │   ├── services/            #   systemd 单元（抓取 / 轮播 / 静态服务）
@@ -123,7 +127,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── audit_source_dates.py   # 源时间戳体检：逐个源量它的发布时间能不能信
 │   ├── gate_contracts.py        # 跨文件契约：版本 / workflow 调参 / timer 节拍 / 用例数 ↔ 文档 / 快照目录
 │   └── sim_rotate.py            # 24 小时轮播仿真（新鲜度 / 覆盖率 / 名次 / 落后片数）
-├── tests/                   # 591 个用例，零依赖、不联网（数量由门禁核对，别手改）
+├── tests/                   # 656 个用例，零依赖、不联网（数量由门禁核对，别手改）
 │   ├── test_arrival.py      #   27 例：时间不可信的排序修正（失真源 + 无源时间 + 未来时间三类，谁算「首次见到」、记忆链不断、污染首见丢弃）
 │   ├── test_audit_source_dates.py # 14 例：源时间戳体检判据（共用时钟 / 逐条改时间 / 未来时间 / 时钟偏差容忍）
 │   ├── test_core.py         #   58 例：抓取与序列化的核心行为（清洗、去重、解析、轮播稳态、workflow 参数契约）
@@ -132,7 +136,8 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── test_title_layout.py #   11 例：屏幕宽度折算与标题切点（数字不分家、不留行尾逗号）
 │   ├── test_title_translate.py # 19 例：英文标题机器译文（纯英文判定、可靠性五判据、Google→MyMemory 双通道降级、缓存含旧格式兼容、title_by 通道透出、完整版独立字段、设备版正文前置/余文顺序、译文实体清洗）
 │   ├── test_rotate_edge.py  #   39 例：轮播边界（时钟错乱、池子挤兑、参数极值、屏显串防连播）
-│   ├── test_gate.py         #   75 例：门禁自身的正反用例（检查项必须能红，否则等于没有；含独立 AI 简报 4 小时节拍与页脚版本契约、CF 夜间档与密钥门禁规则）
+│   ├── test_gate.py         #   80 例：门禁自身的正反用例（检查项必须能红，否则等于没有；含 AI 简报 4 小时节拍、热点榜每小时 :02 节拍与页脚版本契约、CF 夜间档与密钥门禁规则）
+│   ├── test_hot_topics.py   #   60 例：每小时热点榜（feed+当日池按 link 去重与单边空、24h 窗含未来/坏日期/跨零点、同稿聚类保留全部成员并反证旧折叠只留一条、n-gram 2/3+停用词、label_for 覆盖≥50%、热度 0/12/24h 半衰期与排序主键、TOP_N/MIN_REPORTS、原子写前缀与异常清理、main 恒 0 的空窗/保上期/取数异常、payload 字段、AI 预筛 40×6 与成员全量映射、未覆盖簇保留、JSON 围栏/截断/越界索引、主路匿名参数、智谱备路、两路失败降级、源码零按天门闩）
 ├── test_hardening.py    #   14 例：加固点回归（编码声明不可信、环境变量空串不崩、极端时间戳、清单超限不截断）
 │   ├── test_state_hygiene.py#   10 例：状态字段被写坏时的容错（列表与数值字段都不许把这一轮跑崩）
 │   ├── test_dedupe.py       #    4 例：跨源同题去重（标题身份、数字是否参与、字数门槛上下界）
@@ -403,12 +408,39 @@ key 只在 `/home/user/site/zhipu.env`（智谱）、`/home/user/site/pollinatio
 上游模型改名 / 夜间档 / 门闩都可只改环境变量，不必改代码。排障看 `journalctl -u ai-brief.service` 的三层链关键词。
 完整额度、权限、降级链与不可控性说明见 [OPERATIONS.md](OPERATIONS.md#免费资源类型与维护方式127-ai-简报页)。
 
+### 热点榜可调参数（v1.28.0）
+
+`hot-topics.timer` 每小时 `:02` 触发一次；下表是 `hot_core.load_config()` 读取的全部
+环境变量，默认值与 `hot-topics.service` 的 `Environment=` 一一对应（门禁核对数字相等）。
+数值型坏值（空串 / 非数字 / 非正数）一律回退下表默认值。
+
+| 变量 | 现值 | 说明 |
+| --- | --- | --- |
+| `FEED_XML` | `/dev/shm/rss-hub/feed.xml` | 完整版 feed，每 5 分钟重建，取其中 120 条 |
+| `AI_ACCUM_PATH` | `/dev/shm/rss-hub/ai-accum.json` | 当日滚动池，与阅读页共用 |
+| `AI_RADAR_OUT` | `/dev/shm/rss-hub/ai-radar.json` | 热点榜数据产物（tmpfs，不进仓库） |
+| `AI_RADAR_WINDOW_HOURS` | `24` | 时间窗小时数；未来时间与坏日期丢弃 |
+| `AI_RADAR_TOP_N` | `20` | all_topics 最多几条；top_topics 固定前 3 |
+| `AI_RADAR_MIN_REPORTS` | `2` | 单条稿不算热点，至少要几篇同事件报道 |
+| `AI_RADAR_MIN_ITEMS` | `3` | 窗口内总条目不足就保留上期 / 首次写空榜 |
+| `AI_RADAR_USE_AI` | `1` | `1` 走 AI 归并，`0` 直接用关键词统计 |
+| `AI_RADAR_MODE` | `ai` | 实际聚类模式名；非 `ai` 走关键词路径 |
+| `AI_RADAR_PRESCREEN_TOP` | `40` | 送 AI 判断的候选簇上限（按热度降序） |
+| `AI_RADAR_CLUSTER_SAMPLE` | `6` | 每簇送 AI 的标题样本数，最多 40×6=240 条 |
+| `AI_RADAR_HEAT_HALF_LIFE_HOURS` | `12` | 热度半衰期小时数：`篇数 × 来源数 × 0.5^(age/12)` |
+| `ZHIPU_API_KEY` | 空（由 `zhipu.env` 注入） | 可选备用通道，缺 key 只走匿名通道，再失败退关键词 |
+
+热点榜**不读任何按天计次的一次性门闩**，也零 Cloudflare：每小时跑的任务若吃掉
+简报的当天名额，夜间版就没得用了。产物 `ai-radar.json` 由静态页
+`moreaix.com/rss/hot-topics.html` 以 `no-store` 读取；`mode` 写的是**实际执行模式**
+（AI 两路全挂会如实写 `keyword`）。更多排障细节见 [OPERATIONS.md](OPERATIONS.md)。
+
 ## 开发与审查
 
 改动代码前后跑这三条，全绿再提交（完整标准见 [CODE_REVIEW.md](CODE_REVIEW.md)）：
 
 ```bash
-python3 -m unittest discover -s tests -v    # 单测：591 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检）
+python3 -m unittest discover -s tests -v    # 单测：656 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检、热点榜）
 python3 tools/review_check.py               # 审查门禁：文件/函数超限、裸 except、生成物漂移、文档脱节、版本号
 python3 tools/check_secrets.py              # 凭据扫描
 ```
@@ -456,7 +488,7 @@ python3 tools/golden_snapshot.py --write    # 更新基线
 | 位置 | 怎么看 |
 |---|---|
 | 当前版本 | [version.py](version.py) 的 `__version__`，本页顶部与 index / reader / screen 三个页面页脚同步显示 |
-| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.27.2` |
+| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.28.0` |
 | 线上 | `curl -s https://cheney-hub.github.io/rss-hub/feed.xml \| grep generator` |
 | 历史 | [CHANGELOG.md](CHANGELOG.md) |
 

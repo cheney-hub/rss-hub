@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>近期热点 · rss-hub</title>
+<style>
+  :root{color-scheme:light dark;--bg:#f6f7fb;--card:#fff;--text:#1b2030;
+        --sub:#667085;--line:#e6e8ef;--accent:#3b63d7;--accent-2:#7a5cf0;
+        --shadow:0 1px 3px rgba(20,30,60,.07);--shadow-hover:0 6px 18px rgba(20,30,60,.13)}
+  @media (prefers-color-scheme:dark){:root{--bg:#141824;--card:#1e2432;--text:#eef1f8;
+        --sub:#9aa5bd;--line:#30384a;--accent:#8aa8ff;--accent-2:#a78bfa}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif}
+  .wrap{max-width:860px;margin:0 auto;padding:28px 18px 48px}
+  h1{font-size:25px;margin:0 0 6px;letter-spacing:-.3px}
+  .lede{color:var(--sub);font-size:13px;margin:0 0 18px}
+  .meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+  .badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;
+         color:#fff;background:linear-gradient(92deg,var(--accent-2),var(--accent))}
+  .window{color:var(--sub);font-size:12px}
+  .note{color:var(--sub);font-size:12px;margin:0 0 14px}
+  .topic{display:block;background:var(--card);border:1px solid var(--line);border-radius:13px;
+         padding:14px 16px;margin-bottom:10px;box-shadow:var(--shadow)}
+  .head{display:flex;align-items:baseline;gap:10px}
+  .rank{flex:none;color:var(--sub);font-size:12px;font-variant-numeric:tabular-nums}
+  .title{color:var(--text);font-size:16px;font-weight:700;text-decoration:none;line-height:1.45}
+  a.title:hover{color:var(--accent);text-decoration:underline}
+  .stats{margin:6px 0 0;color:var(--sub);font-size:12px;font-variant-numeric:tabular-nums}
+  .samples{margin:8px 0 0;padding-left:18px;color:var(--sub);font-size:12px}
+  .samples li{margin-bottom:2px}
+  .samples a{color:var(--sub);text-decoration:none}
+  .samples a:hover{color:var(--accent);text-decoration:underline}
+  .foot{margin-top:26px;color:var(--sub);font-size:12px;text-align:center}
+  .foot a{color:var(--accent);text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>近期热点</h1>
+  <p class="lede" id="lede">每小时刷新 · 覆盖 64 个源 · 同稿归并后按报道热度排序</p>
+  <div class="meta">
+    <span class="badge" id="mode">载入中</span>
+    <span class="window" id="window"></span>
+  </div>
+  <p class="note" id="note"></p>
+  <main id="board" aria-live="polite"></main>
+  <div class="foot">rss-hub v1.28.0 · <a href="./reader.html">返回阅读页</a></div>
+</div>
+<script>
+(function(){
+  'use strict';
+  var board = document.getElementById('board');
+  var modeEl = document.getElementById('mode');
+  var windowEl = document.getElementById('window');
+  var noteEl = document.getElementById('note');
+
+  function el(tag, cls, text){
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+  function safeUrl(url){
+    return typeof url === 'string' && /^https?:\/\//i.test(url) ? url : '';
+  }
+  function firstLink(topic){
+    var list = topic && topic.samples;
+    if (!Array.isArray(list)) return '';
+    for (var i = 0; i < list.length; i++){
+      var link = safeUrl(list[i] && list[i].link);
+      if (link) return link;
+    }
+    return '';
+  }
+  function addLink(node, url){
+    if (!url) return node;
+    node.href = url;
+    node.setAttribute('target', '_blank');
+    node.setAttribute('rel', 'noopener noreferrer');
+    return node;
+  }
+  function sampleList(topic){
+    var ul = el('ul', 'samples');
+    var list = Array.isArray(topic.samples) ? topic.samples.slice(0, 5) : [];
+    for (var i = 0; i < list.length; i++){
+      var s = list[i] || {};
+      var li = el('li');
+      li.appendChild(document.createTextNode((s.source || '未知来源') + ' · '));
+      var title = String(s.title || '');
+      var url = safeUrl(s.link);
+      if (url) li.appendChild(addLink(el('a', '', title), url));
+      else li.appendChild(document.createTextNode(title));
+      ul.appendChild(li);
+    }
+    return ul;
+  }
+  function topicCard(topic){
+    var card = el('article', 'topic');
+    var head = el('div', 'head');
+    head.appendChild(el('span', 'rank', '#' + topic.rank));
+    var title = el('a', 'title', topic.label || '未命名事件');
+    head.appendChild(addLink(title, firstLink(topic)));
+    card.appendChild(head);
+    card.appendChild(el('p', 'stats', '热度 ' + topic.heat + ' · '
+      + topic.report_count + ' 篇 · ' + topic.source_count + ' 家来源'));
+    card.appendChild(sampleList(topic));
+    return card;
+  }
+  function render(payload){
+    var all = (payload && Array.isArray(payload.all_topics)) ? payload.all_topics : [];
+    modeEl.textContent = payload && payload.mode === 'ai' ? 'AI 归并' : '关键词统计';
+    windowEl.textContent = payload && payload.window_end_label
+      ? payload.window_end_label : '';
+    noteEl.textContent = payload && payload.degraded && payload.degraded_reason
+      ? payload.degraded_reason : '';
+    board.replaceChildren();
+    if (!all.length){
+      board.appendChild(el('p', 'note', '当前窗口还没有达到报道门槛的热点。'));
+      return;
+    }
+    for (var i = 0; i < all.length; i++) board.appendChild(topicCard(all[i]));
+  }
+  function fail(){
+    modeEl.textContent = '暂不可用';
+    noteEl.textContent = '热点数据暂时读不到，请稍后再试。';
+    board.replaceChildren();
+  }
+  function load(){
+    fetch('./ai-radar.json?t=' + Date.now(), {cache:'no-store'})
+      .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(render)
+      .catch(fail);
+  }
+  load();
+})();
+</script>
+</body>
+</html>

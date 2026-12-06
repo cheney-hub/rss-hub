@@ -8,7 +8,29 @@
 
 ## [Unreleased]
 
-> 以下是本次发版 `1.27.2`（2026-12-06）的内容。
+> 以下是本次发版 `1.28.0`（2026-12-06）的内容。
+
+## [1.28.0] - 2026-12-06
+
+### **新增** 每小时「近期热点」榜：同稿归并 + AI 判同事件 + 报道热度排序
+
+- reader.html 顶部入口改成三按钮：AI简报 / AI目光 / 近期热点；中间保留紫色
+  `.ai-gaze`，两侧为轻量 `.radar-link`，窄屏整体换行。
+- 新增 `Pi/hot_topics.py`（编排）、`hot_core.py`（纯函数 + 关键词/AI 两种聚类）、
+  `hot_ai.py`（事件归并 + JSON 解析 + 通道路由）、`hot_render.py`（payload 组装）。
+  每小时 `:02` 跑一次，覆盖 64 源，取 24 小时窗，先按 link 去重再同稿聚类
+  （**保留全部成员**，不用每簇只留一条的旧折叠函数），随后 n-gram 预筛、AI 判
+  同事件并命名、本地算报道热度 `篇数 × 来源数 × 半衰期`，产出 `ai-radar.json`
+  与静态页 `hot-topics.html`。
+- AI 只走匿名文本通道 → 可选智谱两路，两路都失败退化为关键词统计并在
+  payload 里如实写 `mode="keyword"` 与 `degraded_reason`。**不碰按天计次的一次性
+  门闩**，避免每小时任务吃掉当天额度；零 Cloudflare。
+- 降级不白屏：窗口条目不足或取数失败时，有上期产物就一字节不碰，首次则写
+  空榜 payload。整个入口恒返回 0。
+- 新增 `hot-topics.service/timer`（`*:02:00`、`Persistent=false`）与对应门禁
+  `check_hot_topics_timer`；部署脚本补齐脚本、页面、单元与 is-active 自检。
+- 旧 AI 重点页、AI 简报页、`build_feed.py` / `render.py` 主链路与
+  `tests/golden.txt` 零改动；只同步 `ai_summary.py` 的页脚版本常量。
 
 ## [1.27.2] - 2026-12-06
 

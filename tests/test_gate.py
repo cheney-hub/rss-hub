@@ -447,7 +447,7 @@ class TestContractModule(Sandbox):
 
     CHECKS = ("check_test_count_sync", "check_version_sync",
               "check_workflow_sync", "check_rotate_timer_sync",
-              "check_ai_brief_timer")
+              "check_ai_brief_timer", "check_hot_topics_timer")
 
     def test_four_checks_live_in_gate_contracts(self):
         for name in self.CHECKS:
@@ -641,6 +641,47 @@ class TestAiBriefTimerSync(Sandbox):
     def test_missing_timer_is_required(self):
         rep = RC.Report()
         GC.check_ai_brief_timer(rep)
+        self.assertEqual([r[0] for r in rep.rows], [RC.REQUIRED])
+
+
+class TestHotTopicsTimerSync(Sandbox):
+    """1.28.0 的节拍契约：热点榜每小时 02 分触发、不补跑。"""
+
+    GOOD = "[Timer]\nOnCalendar=*-*-* *:02:00\nAccuracySec=1min\nPersistent=false\n"
+
+    def test_hourly_minute_02_passes(self):
+        self.write("Pi/services/hot-topics.timer", self.GOOD)
+        rep = RC.Report()
+        GC.check_hot_topics_timer(rep)
+        self.assertEqual(rep.rows, [])
+
+    def test_on_the_hour_is_required(self):
+        # 整点和 rss-build 抢同一时刻的 feed，必须报红
+        self.write("Pi/services/hot-topics.timer",
+                   "[Timer]\nOnCalendar=*-*-* *:00:00\nPersistent=false\n")
+        rep = RC.Report()
+        GC.check_hot_topics_timer(rep)
+        self.assertEqual([r[0] for r in rep.rows], [RC.REQUIRED])
+
+    def test_four_hour_hour_list_is_required(self):
+        # 只挑 00/04/…/20 会让 24 小时窗口出现空档
+        self.write("Pi/services/hot-topics.timer",
+                   "[Timer]\nOnCalendar=*-*-* 00,04,08,12,16,20:02:00\n"
+                   "Persistent=false\n")
+        rep = RC.Report()
+        GC.check_hot_topics_timer(rep)
+        self.assertEqual([r[0] for r in rep.rows], [RC.REQUIRED])
+
+    def test_persistent_true_is_required(self):
+        self.write("Pi/services/hot-topics.timer",
+                   "[Timer]\nOnCalendar=*-*-* *:02:00\nPersistent=true\n")
+        rep = RC.Report()
+        GC.check_hot_topics_timer(rep)
+        self.assertEqual([r[0] for r in rep.rows], [RC.REQUIRED])
+
+    def test_missing_timer_is_required(self):
+        rep = RC.Report()
+        GC.check_hot_topics_timer(rep)
         self.assertEqual([r[0] for r in rep.rows], [RC.REQUIRED])
 
 

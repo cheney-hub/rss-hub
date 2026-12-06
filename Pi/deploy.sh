@@ -3,7 +3,8 @@
 #
 # 上传什么：
 #   serve.py / rotate_screen.py / journal_snapshot.py / ai_digest.py /
-#   ai_summary.py / ai_brief.py / accum_update.py     → ${PI_USER}/pi-pipeline/
+#   ai_summary.py / ai_brief.py / accum_update.py /
+#   hot_topics.py / hot_core.py / hot_ai.py / hot_render.py → ${PI_USER}/pi-pipeline/
 #   build_feed.py / render.py / rotate.py / version.py / feeds_sync.py /
 #   arrival.py / title_translate.py                   → ${HUB_ROOT}（根目录的引擎）
 #   services/*.service / *.path / *.timer             → /etc/systemd/system/（经 /tmp 中转）
@@ -68,11 +69,14 @@ UNITS="rss-build.service rss-build.timer \
 rss-rotate.service rss-rotate.timer moreaix-site.service \
 journal-snapshot.service journal-snapshot.timer \
 ai-digest.service ai-digest.timer \
-ai-brief.service ai-brief.timer"
-# 只有带 [Install] 的才能 enable：四个 oneshot（rss-build / rss-rotate /
-# journal-snapshot / ai-digest）都由 timer 触发，enable 它们会直接报「no installation config」。
+ai-brief.service ai-brief.timer \
+hot-topics.service hot-topics.timer"
+# 只有带 [Install] 的才能 enable：五个 oneshot（rss-build / rss-rotate /
+# journal-snapshot / ai-digest / hot-topics）都由 timer 触发，enable 它们会报
+# 「no installation config」。ai-brief.service 同理不带 [Install]。
 ENABLE_UNITS="rss-build.timer rss-rotate.timer \
-moreaix-site.service journal-snapshot.timer ai-digest.timer ai-brief.timer"
+moreaix-site.service journal-snapshot.timer ai-digest.timer ai-brief.timer \
+hot-topics.timer"
 
 echo "==> 目标 ${PI_USER}@${PI_HOST}"
 # ${SITE_DIR} 一定要一起建：moreaix-site.service 的 WorkingDirectory 与
@@ -88,12 +92,13 @@ for f in build_feed.py render.py rotate.py version.py feeds_sync.py arrival.py t
 done
 
 echo "==> 上传脚本"
-# 七个 Pi 侧脚本：静态服务、轮播、每日日志快照、旧 AI 重点页、共享摘要组件、
-# 独立新增的 AI 简报入口、当日滚动池维护。ai_brief.py 必须和 ai_summary.py 一起上传，
-# 漏传会让 ai-brief.service 启动即 ModuleNotFoundError；旧 ai_digest.py 不依赖它们。
+# Pi 侧脚本：静态服务、轮播、每日日志快照、旧 AI 重点页、共享摘要组件、
+# AI 简报入口、当日滚动池维护；以及 1.28.0 热点榜的四个文件。
+# ai_brief.py / hot_topics.py 必须和 ai_summary.py / ai_digest.py / hot_core.py /
+# hot_ai.py / hot_render.py 一起上传，漏传会让对应 service 启动即 ModuleNotFoundError。
 # Kindle 那两个渲染器虽然也落在同一个远程目录，但归 kindle/deploy.sh 传 ——
 # 两套 pipeline 各管一半，不会互相覆盖。
-for f in serve.py rotate_screen.py journal_snapshot.py ai_digest.py ai_summary.py ai_brief.py accum_update.py; do
+for f in serve.py rotate_screen.py journal_snapshot.py ai_digest.py ai_summary.py ai_brief.py accum_update.py hot_topics.py hot_core.py hot_ai.py hot_render.py; do
     "${SCP[@]}" "${HERE}/${f}" "${PI_USER}@${PI_HOST}:${REMOTE_DIR}/${f}"
 done
 
@@ -110,7 +115,7 @@ echo "==> 上传 /rss 静态页（内存盘冷启动的源文件）"
 # 不传的话 Pi 上那份是旧副本，页脚版本号会一直停在过去，而部署看起来完全成功。
 # 只传 HTML：feed.xml / feed-wrap.xml / rotate.json 都是构建产物，绝不从仓库覆盖。
 # 新增页面记得同步这里与 moreaix-site.service 的 ExecStartPre cp 行，否则线上 404。
-for f in index.html screen.html reader.html; do
+for f in index.html screen.html reader.html hot-topics.html; do
     "${SCP[@]}" "${HERE}/../docs/${f}" "${PI_USER}@${PI_HOST}:${FEED_ROOT}/${f}"
 done
 
@@ -126,7 +131,8 @@ echo "==> 启用并重启"
 
 echo "==> 状态"
 "${SSH[@]}" "systemctl is-active moreaix-site.service \
-rss-build.timer rss-rotate.timer journal-snapshot.timer ai-digest.timer ai-brief.timer || true"
+rss-build.timer rss-rotate.timer journal-snapshot.timer ai-digest.timer ai-brief.timer \
+hot-topics.timer || true"
 
 echo "==> 本机自检（docs/ 里还没 feed.xml 时 404 属正常）"
 "${SSH[@]}" 'curl -s -o /dev/null -w "127.0.0.1:8081/rss/feed.xml -> %{http_code}\n" \

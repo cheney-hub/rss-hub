@@ -1,0 +1,16 @@
+[Unit]
+Description=Run hot topics radar hourly at minute 02
+
+[Timer]
+# 每小时 02 分触发：rss-build 白天每 5 分钟、凌晨每小时整点更新 feed.xml
+# 与当日滚动池 ai-accum.json；延后两分钟保证读到刚更新完的那一版，
+# 热点榜才不会用上一轮的稿件算报道数。
+# AccuracySec=1min 给调度留抖动余量，仍落在 :02 这一档。
+# Persistent=false：停机期间不补跑——补跑会拿过期窗口覆盖新榜，
+# 还会白烧一次 AI 调用（每小时节拍，补跑可能连着触发好几次）。
+OnCalendar=*-*-* *:02:00
+AccuracySec=1min
+Persistent=false
+
+[Install]
+WantedBy=timers.target

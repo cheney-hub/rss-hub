@@ -154,7 +154,14 @@
   .ai-gaze .arrow{font-size:12px;opacity:.9}
   .ai-gaze .spark{width:7px;height:7px;border-radius:50%;background:#fff;opacity:.85;
                   box-shadow:0 0 6px rgba(255,255,255,.7)}
-  @media (max-width:560px){ .ai-gaze{order:3;flex-basis:100%;justify-content:center} }
+  .radar-links{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .radar-link{display:inline-flex;align-items:center;gap:6px;flex:none;
+              padding:9px 13px;border-radius:11px;font-size:13px;font-weight:600;
+              text-decoration:none;color:var(--text);white-space:nowrap;
+              background:var(--card);border:1px solid var(--line);
+              box-shadow:var(--shadow);transition:.15s}
+  .radar-link:hover{border-color:var(--accent);color:var(--accent);box-shadow:var(--shadow-hover)}
+  @media (max-width:560px){ .radar-links{order:3;flex-basis:100%;justify-content:center} }
   .tab{border:0;background:transparent;color:var(--sub);font-size:14px;padding:8px 16px;border-radius:9px;
        cursor:pointer;transition:.15s;font-weight:600;display:inline-flex;align-items:center;gap:6px}
   .tab:hover{color:var(--text)}
@@ -249,9 +256,11 @@
         <button class="tab active" id="tab-feed" role="tab" aria-controls="board" aria-selected="true" tabindex="0" onclick="switchView('feed')" onkeydown="tabKey(event)">最新头条</button>
         <button class="tab" id="tab-accum" role="tab" aria-controls="board" aria-selected="false" tabindex="-1" onclick="switchView('accum')" onkeydown="tabKey(event)">全天缓存 <span class="cnt" id="accN"></span></button>
       </div>
-      <a class="ai-gaze" href="https://moreaix.com/rss/ai-digest.html" target="_blank" rel="noopener noreferrer">
-        <span class="spark"></span>一小时 AI 目光<span class="arrow">↗</span>
-      </a>
+      <nav class="radar-links" aria-label="AI 内容入口">
+        <a class="radar-link" href="https://moreaix.com/rss/ai-brief.html" target="_blank" rel="noopener noreferrer">AI简报</a>
+        <a class="ai-gaze" href="https://moreaix.com/rss/ai-digest.html" target="_blank" rel="noopener noreferrer"><span class="spark" aria-hidden="true"></span>AI目光<span class="arrow" aria-hidden="true">↗</span></a>
+        <a class="radar-link" href="./hot-topics.html" target="_blank" rel="noopener noreferrer">近期热点</a>
+      </nav>
     </div>
 
     <p class="acc-note" id="accNote"></p>
@@ -302,7 +311,7 @@
   <a href="./subscribe.html">用 iPhone 订阅</a> ·
   <a href="https://moreaix.com/rss/ai-digest.html">AI 精选</a> ·
   <a href="https://github.com/cheney-hub/rss-hub">源码仓库</a>
-  <div class="v">rss-hub v1.27.2 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
+  <div class="v">rss-hub v1.28.0 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
 </footer>
 
 <script>

@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """跨文件契约检查：真源分散在两个文件里的那些约定，由这个模块核对。
 
-从 tools/review_check.py 拆出来的四项，加上 1.19.0 新加的一项，共五项：当初那个
+从 tools/review_check.py 拆出来的四项，加上后续新增的三项，共七项：当初那个
 文件超过它自己定的 750 行提醒线才拆，前四项搬走后回到提醒线以内（当前具体行数
 以 `tools/review_check.py` 为准，别在这里写死）：
 
@@ -12,6 +12,7 @@
   * check_test_count_sync     —— README 目录树的用例数 ↔ tests/ 下实际用例数
   * check_journal_snapshot_dir—— 每日快照目录：单元 Environment ↔ 脚本默认值，且必须持久
   * check_ai_brief_timer    —— AI 简报新页 timer：每 4 小时整点，且不补跑
+  * check_hot_topics_timer —— 热点榜 timer：每小时 02 分，且不补跑
 
 为什么按「跨文件契约」这条线切，而不是按行随便切：这几项查的都是**两份文件
 有没有对上**，改哪一条都能一眼看出该放哪边；前四项还有一个共性——解析不出来就
@@ -484,5 +485,35 @@ def check_ai_brief_timer(rep):
     if not re.search(r"^\s*Persistent\s*=\s*false\s*$", text, re.M | re.I):
         rep.add(RC.REQUIRED, AI_BRIEF_TIMER, 0,
                 "Persistent 必须为 false：补跑会用旧窗口重复消耗免费额度")
+
+
+# ---- 1.28.0：热点榜的每小时 :02 节拍 ----
+# 热点窗口是 24 小时、每小时重算一次，必须落在每小时的 02 分：
+# 整点（:00）会和 rss-build 同一时刻抢刚写一半的 feed；随便挑几档小时
+# 更会让「24 小时窗口」出现没有新稿的空档。解析不出来一律报必改，
+# 静默跳过等于这条契约消失。
+HOT_TOPICS_TIMER = "Pi/services/hot-topics.timer"
+_RE_HOT_CAL = re.compile(r"^\s*OnCalendar\s*=\s*\*-\*-\*\s+\*:0?2:00\s*$", re.M)
+
+
+def check_hot_topics_timer(rep):
+    """热点榜 timer 必须是每小时 02 分触发且不补跑。
+
+    三处都要看：文件存在、OnCalendar 严格等于 `*-*-* *:02:00`、
+    Persistent=false。整点写法与只列若干小时的写法都要报红。
+    """
+    path = os.path.join(RC.ROOT, *HOT_TOPICS_TIMER.split("/"))
+    if not os.path.exists(path):
+        rep.add(RC.REQUIRED, HOT_TOPICS_TIMER, 0,
+                "找不到热点榜 timer，无法核对每小时 :02 节拍")
+        return
+    text = RC.read(path)
+    if not _RE_HOT_CAL.search(text):
+        rep.add(RC.REQUIRED, HOT_TOPICS_TIMER, 0,
+                "OnCalendar 应为 *-*-* *:02:00（每小时 02 分，"
+                "等 rss-build 整点写完再取数）")
+    if not re.search(r"^\s*Persistent\s*=\s*false\s*$", text, re.M | re.I):
+        rep.add(RC.REQUIRED, HOT_TOPICS_TIMER, 0,
+                "Persistent 必须为 false：补跑会用过期窗口覆盖新榜并白烧 AI 调用")
 
 

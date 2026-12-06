@@ -1,6 +1,6 @@
 # 运维手册
 
-当前版本 **v1.27.2**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
+当前版本 **v1.28.0**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
 
 ## 日常操作
 
@@ -105,6 +105,17 @@ python3 tools/gen_minute_workflow.py 13
 | `LLM_PROVIDER` | `openai` | 旧 20 条榜单路径保留；新增 AI 简报页不读取它，也不需要切 Gemini |
 | `AI_ACCUM_PATH` | `/dev/shm/rss-hub/ai-accum.json` | **只有树莓派**：当日滚动池落盘路径（tmpfs，不写 SD），按本地零点重置；现在由 `rss-build` 每 5 分钟（白天）/ 每小时（夜间）经 `accum_update.py`（`ExecStartPost`）持续把最新 120 条并进去、按标题去重，reader 的「全天缓存」视图即读它；`ai_digest.main()` 仍并一次作兜底。新增 AI 简报按 `date_raw` 只取最近 4 小时（未来时间守卫），跨零点按当天实际可用窗口处理 |
 | `AI_ACCUM_CAP` | `0` | **只有树莓派**：当日滚动池的**存储**上限。`0` = 不限（默认）：tmpfs 廉价，且池子按本地零点重置、一天去重头条总量有限，内存可忽略；设正整数即变回硬上限（超出丢最旧，安全旋钮不丢）。旧 AI 重点页送选量由 `AI_PROMPT_TOKEN_BUDGET` 决定，新增 AI 简报页固定上限 100 条（`ai_summary.MAX_SUMMARY_ITEMS`），调大存储不会顶爆上下文 |
+| `FEED_XML` | `/dev/shm/rss-hub/feed.xml` | **只有树莓派 / 热点榜**：完整版 feed 路径，每 5 分钟（白天）/ 每小时（夜间）重建，窗口取其中最新 120 条；文件缺失或 XML 坏掉按空处理，不崩 |
+| `AI_RADAR_OUT` | `/dev/shm/rss-hub/ai-radar.json` | **只有树莓派 / 热点榜**：数据产物（tmpfs），由 `moreaix-site` 的 `/rss` 别名暴露；静态页 `hot-topics.html` 以 `no-store` + 时间戳查询串读取，不走强缓存 |
+| `AI_RADAR_WINDOW_HOURS` | `24` | **热点榜**：时间窗小时数。未来时间与不可解析日期按 `ai_summary.filter_recent_items` 统一丢弃；窗口文案由 `ai_summary.window_label` 生成 |
+| `AI_RADAR_TOP_N` | `20` | **热点榜**：`all_topics` 最多几条；`top_topics` 固定取前 3。服务端排好序，页面不重排 |
+| `AI_RADAR_MIN_REPORTS` | `2` | **热点榜**：单条稿不算热点，一个事件至少要有几篇同事件报道才进榜 |
+| `AI_RADAR_MIN_ITEMS` | `3` | **热点榜**：窗口内总条目不足就降级。有上期 `ai-radar.json` 则一字节不碰，首次写 `degraded=true` 的空榜，不留白 |
+| `AI_RADAR_USE_AI` | `1` | **热点榜**：`1`（默认）= 先按词频预筛再让 AI 判同事件并命名；`0` = 直接走关键词统计。两路 AI 全挂一律退关键词，payload 的 `mode` 写实际值 |
+| `AI_RADAR_MODE` | `ai` | **热点榜**：聚类模式名，非 `ai` 走 `KeywordCluster`。注意这里**没有**任何按天门闩开关，热点榜每小时跑不会消耗简报的当天名额 |
+| `AI_RADAR_PRESCREEN_TOP` | `40` | **热点榜**：按热度降序最多取多少词频簇送 AI，超出不送（但未送的簇原样保留在榜里，不丢数据） |
+| `AI_RADAR_CLUSTER_SAMPLE` | `6` | **热点榜**：每个候选簇送 AI 的标题样本数；上限 40×6=240 条标题，按全局 1-based 编号。AI 返回的编号查映射取回**全部**原始成员，不是只取样本 |
+| `AI_RADAR_HEAT_HALF_LIFE_HOURS` | `12` | **热点榜**：热度半衰期小时数。`age` 钳在 0..窗口小时数，`heat = 篇数 × 来源数 × 0.5^(age/12)`，由本地确定性计算，绝不交给 AI |
 | `TITLE_CACHE` | `/dev/shm/rss-hub/title-translations.json` | 英文标题机器译文的缓存路径（tmpfs，不写 SD）。按标题 sha1 存 `{"zh":译文,"by":通道}`，同一条只翻一次；旧版纯字符串 value 仍可读（无通道名，**网页版**标注回退「机器译文」；设备版固定「译：」）。Google（translate-pa）主、MyMemory 兜底都免 key。文件坏/不可写都当空，不影响构建。改路径要同步 `title_translate._cache_path()` 的默认值（门禁核对） |
 
 
