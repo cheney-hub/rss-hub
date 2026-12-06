@@ -215,15 +215,23 @@
   .empty-state a{color:var(--accent)}
   .acc-note{color:var(--sub);font-size:12.5px;margin:-6px 0 18px;min-height:0;line-height:1.6}
 
-  /* FAQ：正文可见，与页头 FAQPage JSON-LD 逐字对应（Google 要求结构化数据内容可见） */
+  /* FAQ：问题横排一行；无 JS 时仍是竖排 details。正文与页头 FAQPage JSON-LD 逐字对应 */
   .faq{max-width:760px;margin:32px auto 0}
-  .faq h2{font-size:17px;font-weight:700;margin:0 0 12px}
-  .faq details{border-bottom:1px solid var(--line);padding:10px 0}
-  .faq summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--text);list-style:none}
-  .faq summary::-webkit-details-marker{display:none}
-  .faq summary::before{content:"＋";color:var(--accent);margin-right:8px;font-weight:700}
-  .faq details[open] summary::before{content:"－"}
-  .faq p{font-size:13.5px;line-height:1.7;color:var(--sub);margin:10px 0 2px}
+  .faq h2{font-size:17px;font-weight:700;margin:0 0 8px}
+  .faq-q{display:flex;align-items:center;gap:10px;flex-wrap:nowrap;overflow-x:auto;
+         padding-bottom:6px;margin-bottom:4px;scrollbar-width:thin;white-space:nowrap}
+  .faq-q button{border:0;background:none;color:var(--accent);font-size:13px;font-weight:600;
+                line-height:1.5;padding:2px 0;cursor:pointer;white-space:nowrap}
+  .faq-q button:hover{text-decoration:underline}
+  .faq-q .sep{color:var(--line);flex:none}
+  .faq-a details{border-bottom:1px solid var(--line);padding:10px 0}
+  .faq-a summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--text);list-style:none}
+  .faq-a summary::-webkit-details-marker{display:none}
+  .faq-a summary::before{content:"＋";color:var(--accent);margin-right:8px;font-weight:700}
+  .faq-a details[open] summary::before{content:"－"}
+  .faq-a p{font-size:13.5px;line-height:1.7;color:var(--sub);margin:10px 0 2px}
+  .faq.js-ready .faq-a summary{display:none}   /* 问题已移到上方横排，避免重复 */
+  .faq-a details[open]{border-color:var(--accent-soft)}
 
   .foot{color:var(--sub);font-size:12px;text-align:center;margin-top:34px;line-height:2}
   .foot a{color:var(--sub);text-decoration:none}
@@ -279,8 +287,10 @@
   </div>
 </div>
 
-<section class="faq" aria-labelledby="faq-h">
+<section class="faq" id="faq" aria-labelledby="faq-h">
   <h2 id="faq-h">常见问题</h2>
+  <div class="faq-q" id="faqQ" aria-label="常见问题导航"></div>
+  <div class="faq-a" id="faqA">
   <details>
     <summary>RSS 聚合头条是什么？</summary>
     <p>一个免费的实时新闻聚合阅读页，把 64 个新闻源合并、去重，按时间顺序呈现最新头条，打开即用，无需注册。</p>
@@ -301,6 +311,7 @@
     <summary>支持哪些设备？</summary>
     <p>任何带浏览器的设备（手机、平板、电脑）均可阅读；另有 Kindle 墨水屏版，可把老设备当作常驻新闻屏。</p>
   </details>
+  </div>
 </section>
 
 <footer class="foot">
@@ -314,7 +325,7 @@
   <a href="./subscribe.html">用 iPhone 订阅</a> ·
   <a href="https://moreaix.com/rss/ai-digest.html">AI目光</a> ·
   <a href="https://github.com/cheney-hub/rss-hub">源码仓库</a>
-  <div class="v">rss-hub v1.28.1 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
+  <div class="v">rss-hub v1.28.2 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
 </footer>
 
 <script>
@@ -711,6 +722,25 @@ if(userPaused){
   const pb = document.getElementById('pause');
   if(pb){ pb.textContent = '▶ 继续'; pb.title = '系统开启了减少动态效果，已默认暂停'; }
 }
+// FAQ 问题横排：按钮从 details 的 summary 复制，点击展开对应答案；无 JS 时保留原竖排。
+(function(){
+  const bar = document.getElementById('faqQ'), box = document.getElementById('faqA');
+  if(!bar || !box) return;
+  Array.from(box.querySelectorAll('details')).forEach(function(d, i){
+    if(i){
+      const sep = document.createElement('span');
+      sep.className = 'sep'; sep.setAttribute('aria-hidden', 'true'); sep.textContent = '·';
+      bar.appendChild(sep);
+    }
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = d.querySelector('summary').textContent.trim(); d.setAttribute('aria-label', b.textContent);
+    b.setAttribute('aria-expanded', String(d.open));
+    b.addEventListener('click', function(){ d.open = !d.open; });
+    d.addEventListener('toggle', function(){ b.setAttribute('aria-expanded', String(d.open)); });
+    bar.appendChild(b);
+  });
+  document.getElementById('faq').classList.add('js-ready');
+})();
 loadView();
 // 只在自动滚动跑完一轮（回卷到顶部）时才回填一次数据；不挂固定定时器，
 // 让刷新完全跟随滚动节奏——停留或暂停时不会打断阅读。
