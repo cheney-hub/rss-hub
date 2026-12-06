@@ -3,15 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RSS 聚合头条 · 免费实时新闻聚合阅读器</title>
-<meta name="description" content="RSS 聚合头条是免费的实时多源头条阅读器：64 个新闻源去重聚合，无需注册、打开即用；提供最新头条与全天缓存双视图，支持自动滚动、搜索筛选与 Kindle 墨水屏版。">
-<meta name="keywords" content="RSS 阅读器, 免费新闻聚合, 大中华区新闻, 实时头条, 墨水屏新闻, Kindle 新闻, 多源头条聚合, 无需注册">
+<title>RSS 聚合头条 · AI 新闻平台，最快 5 分钟获取最新新闻</title>
+<meta name="description" content="RSS 聚合头条是免费的 AI 新闻平台：64 源去重聚合，白天最快每 5 分钟刷新一轮最新新闻，并提供 AI 摘要与 AI 整理热点榜；无需注册、打开即用，支持全天缓存与 Kindle 墨水屏版。">
+<meta name="keywords" content="AI新闻平台, AI 新闻平台, AI 摘要, AI 热点, 最快获取最新新闻, 最快新闻聚合, 实时头条, RSS 阅读器, 免费新闻聚合, 大中华区新闻, 墨水屏新闻, Kindle 新闻, 无需注册">
 <link rel="canonical" href="https://moreaix.com/rss/reader.html">
 <link rel="alternate" type="application/rss+xml" title="RSS 聚合头条（完整版）" href="https://moreaix.com/rss/feed.xml">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="RSS 聚合头条">
-<meta property="og:title" content="RSS 聚合头条 · 免费实时新闻聚合阅读器">
-<meta property="og:description" content="可选最新头条或全天缓存；实时卡片阅读，支持筛选；设备版每 5 分钟更新。">
+<meta property="og:title" content="RSS 聚合头条 · AI 新闻平台，最快 5 分钟获取最新新闻">
+<meta property="og:description" content="免费的 AI 新闻平台：64 源头条最快 5 分钟刷新一轮，AI 摘要 + AI 整理热点榜，无需注册，支持全天缓存与 Kindle 版。">
 <meta property="og:url" content="https://moreaix.com/rss/reader.html">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:image" content="https://moreaix.com/kindle/rss-pw2.png">
@@ -26,7 +26,9 @@
   "name": "RSS 聚合头条",
   "url": "https://moreaix.com/rss/reader.html",
   "inLanguage": "zh-CN",
-  "description": "可选最新头条或全天缓存；实时卡片阅读，支持筛选；设备版每 5 分钟更新。"
+  "description": "免费的 AI 新闻平台：64 源头条最快每 5 分钟刷新一轮，提供 AI 摘要、AI 整理热点榜与全天缓存。",
+  "keywords": "AI新闻平台, AI 新闻平台, AI 摘要, AI 热点, 最快获取最新新闻, RSS 阅读器, 免费新闻聚合", "about": {"@type": "Thing", "name": "AI 新闻平台"},
+  "hasPart": [{"@type": "WebPage", "name": "AI 摘要", "url": "https://moreaix.com/rss/ai-brief.html"}, {"@type": "WebPage", "name": "近期热点", "url": "https://moreaix.com/rss/hot-topics.html"}]
 }
 </script>
 <script type="application/ld+json">
@@ -39,7 +41,7 @@
       "name": "RSS 聚合头条是什么？",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "一个免费的实时新闻聚合阅读页，把 64 个新闻源合并、去重，按时间顺序呈现最新头条，打开即用，无需注册。"
+        "text": "一个免费的 AI 新闻平台与实时新闻聚合阅读页，把 64 个新闻源合并、去重，按时间顺序呈现最新头条，并提供 AI 摘要与 AI 整理热点榜，打开即用，无需注册。"
       }
     },
     {
@@ -63,7 +65,7 @@
       "name": "多久更新一次？",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "网页版每 5 分钟重建一次；Kindle 等设备版每 5 分钟更新，优先播最新。"
+        "text": "网页版白天最快每 5 分钟重建一次、夜间每小时一次；Kindle 等设备版每 5 分钟更新，优先播最新。"
       }
     },
     {
@@ -214,7 +216,6 @@
                text-align:center;color:var(--sub);font-size:14px;line-height:1.9;padding:20px;pointer-events:none}
   .empty-state a{color:var(--accent)}
   .acc-note{color:var(--sub);font-size:12.5px;margin:-6px 0 18px;min-height:0;line-height:1.6}
-
   /* FAQ：问题横排一行；无 JS 时仍是竖排 details。正文与页头 FAQPage JSON-LD 逐字对应 */
   .faq{max-width:760px;margin:32px auto 0}
   .faq h2{font-size:17px;font-weight:700;margin:0 0 8px}
@@ -232,7 +233,6 @@
   .faq-a p{font-size:13.5px;line-height:1.7;color:var(--sub);margin:10px 0 2px}
   .faq.js-ready .faq-a summary{display:none}   /* 问题已移到上方横排，避免重复 */
   .faq-a details[open]{border-color:var(--accent-soft)}
-
   .foot{color:var(--sub);font-size:12px;text-align:center;margin-top:34px;line-height:2}
   .foot a{color:var(--sub);text-decoration:none}
   .foot a:hover{color:var(--accent)}
@@ -293,7 +293,7 @@
   <div class="faq-a" id="faqA">
   <details>
     <summary>RSS 聚合头条是什么？</summary>
-    <p>一个免费的实时新闻聚合阅读页，把 64 个新闻源合并、去重，按时间顺序呈现最新头条，打开即用，无需注册。</p>
+    <p>一个免费的 AI 新闻平台与实时新闻聚合阅读页，把 64 个新闻源合并、去重，按时间顺序呈现最新头条，并提供 AI 摘要与 AI 整理热点榜，打开即用，无需注册。</p>
   </details>
   <details>
     <summary>需要注册或付费吗？</summary>
@@ -305,7 +305,7 @@
   </details>
   <details>
     <summary>多久更新一次？</summary>
-    <p>网页版每 5 分钟重建一次；Kindle 等设备版每 5 分钟更新，优先播最新。</p>
+    <p>网页版白天最快每 5 分钟重建一次、夜间每小时一次；Kindle 等设备版每 5 分钟更新，优先播最新。</p>
   </details>
   <details>
     <summary>支持哪些设备？</summary>
@@ -315,7 +315,7 @@
 </section>
 
 <footer class="foot">
-  <p class="intro">64 个源合并 · 每源 5 条、去重后取最新 120 条 · 设备版每 5 分钟更新、优先播最新。本页为网页阅读版，可直接点标题跳原文。</p>
+  <p class="intro">AI 新闻平台 · 最快每 5 分钟获取最新新闻 · 免费无需注册 · 64 源去重聚合 · AI 摘要与 AI 整理热点榜 · 实时 + 全天缓存双视图 · 墨水屏 / Kindle 适配；本页为网页阅读版，可直接点标题跳原文。</p>
   <a href="./">订阅页</a> ·
   <a href="./feed.xml">feed.xml</a> ·
   <a href="https://moreaix.com/rss/feed-wrap.xml">feed-wrap.xml（设备版）</a> ·
@@ -325,7 +325,7 @@
   <a href="./subscribe.html">用 iPhone 订阅</a> ·
   <a href="https://moreaix.com/rss/ai-digest.html">AI目光</a> ·
   <a href="https://github.com/cheney-hub/rss-hub">源码仓库</a>
-  <div class="v">rss-hub v1.28.2 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
+  <div class="v">rss-hub v1.28.3 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
 </footer>
 
 <script>
