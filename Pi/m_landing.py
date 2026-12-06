@@ -199,7 +199,7 @@ class IdeaApiMixin:
         self.idea_store.resolve(rec["id"], verdict.verdict,
                                 verdict.reason_code, verdict.channel,
                                 verdict.model)
-        if verdict.verdict == "ok":
+        if verdict.verdict == "ok" and self.idea_mailer.configured():
             self.idea_mailer.send(rec)
         self._accepted()
 
@@ -220,16 +220,13 @@ def build_handler(root, store=None, limiter=None, mailer=None):
 
 
 def main(argv=None):
-    """Start the loopback HTTP server after checking required mail config."""
+    """Start the loopback HTTP server; mail forwarding is external."""
     parser = argparse.ArgumentParser(description="m.moreaix.com idea landing page")
     parser.add_argument("--root", default="/dev/shm/rss-hub/m-landing/site",
                         help="directory holding the static HTML page")
     parser.add_argument("--port", type=int, default=8082)
     parser.add_argument("--bind", default="127.0.0.1")
     args = parser.parse_args(argv)
-    if not (os.environ.get("GMAIL_USER", "").strip()
-            and os.environ.get("GMAIL_APP_PASSWORD", "").strip()):
-        sys.exit("missing GMAIL_USER / GMAIL_APP_PASSWORD; refusing to start")
     if not os.path.isdir(args.root):
         sys.exit("static root missing: %s" % args.root)
     handler = build_handler(args.root, IdeaStore(DEFAULT_ROOT))

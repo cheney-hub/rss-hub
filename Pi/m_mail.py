@@ -77,6 +77,10 @@ class Mailer:
         self._auth = str(defaults[1] or "")
         self.recipient = _safe_header(defaults[2])
 
+    def configured(self):
+        """Return True when SMTP credentials are present for direct delivery."""
+        return bool(self.user and self._auth and self.recipient)
+
     def _message(self, rec):
         """Compose an EmailMessage; user text never appears in a header."""
         msg = EmailMessage()

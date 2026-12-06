@@ -1,6 +1,6 @@
 # 运维手册
 
-当前版本 **v1.29.0**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
+当前版本 **v1.29.1**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
 
 ## 日常操作
 
@@ -479,7 +479,7 @@ SD 卡仍有极低频的非 journald 写入：`btmp` / `wtmp`（登录记录，�
 
 轮换：GitHub → Settings → Developer settings → Personal access tokens → 吊销旧的、生成新的 → 更新 Secret。
 
-## m.moreaix.com 英文页与意见系统（1.29.0）
+## m.moreaix.com 英文页与意见系统（1.29.1）
 
 独立主机 `m.moreaix.com` 用一条新的 Tunnel Public Hostname 指向 Pi 的 `127.0.0.1:8082`，
 与根域 8081 的 `moreaix-site.service` 完全隔离；**不要**复用 8081，它的 POST 被测试锁定为 405。
@@ -491,13 +491,20 @@ SD 卡仍有极低频的非 journald 写入：`btmp` / `wtmp`（登录记录，�
 2. 若 DNS → Records 没自动生成，补一条 `CNAME m → <tunnel-id>.cfargotunnel.com`，
    Proxy status 必须 **Proxied（橙云）**，否则 Tunnel 与证书都不生效。
 
-Pi 本地凭据需要手工建一次（不进仓库）：
+邮件投递（2026-12-06 起）：用户选择不提供 Gmail 应用专用密码，改由 **WorkBuddy 内置邮箱
+（邮件协议）定时转发**，因此 `m-landing.service` **不再要求** `/home/user/site/m-landing.env`。
+该文件变成可选：若存在且含 `GMAIL_USER` / `GMAIL_APP_PASSWORD`，本机走 SMTP 直发；否则合格意见
+留在 approved 池等外部通道。转发链三步（由 WorkBuddy 定时任务执行，不在 Pi 上）：
 
 ```sh
-sudo install -m 600 /dev/null /home/user/site/m-landing.env
-sudo sh -c 'printf "GMAIL_USER=%s\nGMAIL_APP_PASSWORD=%s\n" \
-  "你的完整 Gmail 地址" "16 位应用专用密码" > /home/user/site/m-landing.env'
+python3 /home/user/pi-pipeline/m_backup.py --outbox         # 打印未发意见 JSON（上限 10 条）
+python3 /home/user/pi-pipeline/m_backup.py --mark-sent ID…  # 发出后回写 mail_ts，避免重复
 ```
+
+`--outbox` 只含未标记 `mail_ts` 的已批准意见字段 id/ts/text/mail/reason_code，不含 IP 或模型。
+每日额度 50 封（内置邮箱限制），正常意见量远低于此；额度耗尽或未发的条目下次继续取。
+**v1.29.0 及以前**用的是 Pi 直连 Gmail SMTP，需要在 Pi 手工建 `m-landing.env`（600，不进仓库）；
+若已建，内容形如 `GMAIL_USER=…` 与 `GMAIL_APP_PASSWORD=…`，会被自动加载走直发。
 
 服务与数据：`m-landing.service`（常驻 8082）、`m-landing-backup.service/.timer`（每日 00:10
 快照 + 邮件重试）。意见主存 `/dev/shm/rss-hub/m-landing/`（tmpfs），SD 副本

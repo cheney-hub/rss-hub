@@ -276,8 +276,8 @@ class DeployContractTests(unittest.TestCase):
         with open(os.path.join(base, "m-landing-backup.timer"),
                   encoding="utf-8") as fh:
             timer = fh.read()
-        self.assertIn("EnvironmentFile=/home/user/site/m-landing.env", service)
-        self.assertNotIn("EnvironmentFile=-/home/user/site/m-landing.env",
+        self.assertIn("EnvironmentFile=-/home/user/site/m-landing.env", service)
+        self.assertNotIn("EnvironmentFile=/home/user/site/m-landing.env",
                          service)
         self.assertIn("StateDirectory=m-landing", service)
         self.assertIn("--port 8082 --bind 127.0.0.1", service)

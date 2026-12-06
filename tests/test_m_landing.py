@@ -382,14 +382,19 @@ class HandlerTests(unittest.TestCase):
                          "reader@example.com")
         self.assertEqual(m_landing.normalize_email("not-an-email"), "")
 
-    def test_host_whitelist_and_fail_fast(self):
-        """The new hostname is allowed; missing mail config blocks startup."""
-        _, _, _, _, handler = fixture(self)
+    def test_host_whitelist_and_no_mail_startup(self):
+        """The new hostname is allowed; lack of mail config never blocks startup."""
+        tmp, _, _, _, handler = fixture(self)
+        static = os.path.join(tmp, "site")
         self.assertTrue(handler._host_ok("m.moreaix.com"))
         self.assertFalse(handler._host_ok("evil.example.com"))
-        with mock.patch.dict(os.environ, {}, clear=True):
-            with self.assertRaises(SystemExit):
-                m_landing.main([])
+        with mock.patch.dict(os.environ, {}, clear=True), \
+                mock.patch.object(m_landing, "build_handler"), \
+                mock.patch.object(m_landing, "ThreadingHTTPServer") as server:
+            server.return_value.serve_forever.side_effect = KeyboardInterrupt
+            self.assertEqual(m_landing.main(["--root", static]), 0)
+        self.assertFalse(m_mail.Mailer(None, "", "", "").configured())
+        self.assertTrue(m_mail.Mailer(None, "u", "a", "r").configured())
 
 
 class PageTests(unittest.TestCase):
@@ -468,6 +473,39 @@ class BackupTests(unittest.TestCase):
             mailer.return_value.retry_pending.return_value = 2
             self.assertEqual(m_backup.main(["--retry-mail"]), 0)
         self.assertEqual(mailer.return_value.retry_pending.call_count, 1)
+
+    def test_outbox_lists_only_unsent_approved(self):
+        """--outbox emits unsent approved ideas and hides mail_ts and IP."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        store = m_store.IdeaStore(os.path.join(tmp.name, "data"))
+        sent = make_rec("sent", verdict="ok", reason="OK")
+        pending = make_rec("pending", verdict="ok", reason="OK")
+        store.add_pending(sent)
+        store.resolve(sent["id"], "ok", "OK")
+        store.add_pending(pending)
+        store.resolve(pending["id"], "ok", "OK")
+        store.mark_mailed(sent["id"], m_store.utc_now())
+        with mock.patch.object(m_backup, "IdeaStore", return_value=store), \
+                mock.patch("sys.stdout.write") as write:
+            self.assertEqual(m_backup.main(["--outbox"]), 0)
+        payload = json.loads(write.call_args[0][0])
+        self.assertEqual([r["id"] for r in payload], ["pending"])
+        self.assertEqual(set(payload[0]), set(m_backup.OUTBOX_FIELDS))
+
+    def test_mark_sent_updates_timestamp(self):
+        """--mark-sent stamps mail_ts on the named approved idea only."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        store = m_store.IdeaStore(os.path.join(tmp.name, "data"))
+        rec = make_rec("tosend", verdict="ok", reason="OK")
+        store.add_pending(rec)
+        store.resolve(rec["id"], "ok", "OK")
+        with mock.patch.object(m_backup, "IdeaStore", return_value=store):
+            self.assertEqual(m_backup.main(["--mark-sent", "tosend", "ghost"]), 0)
+        rows = store.load(m_store.APPROVED_FILE)
+        self.assertEqual(rows[0]["id"], "tosend")
+        self.assertTrue(rows[0]["mail_ts"])
 
 
 if __name__ == "__main__":

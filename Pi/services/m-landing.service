@@ -14,8 +14,9 @@ Environment=TZ=UTC
 EnvironmentFile=-/home/user/site/zhipu.env
 EnvironmentFile=-/home/user/site/pollinations.env
 EnvironmentFile=-/home/user/site/analytics.env
-# Gmail 应用口令只放这里（600，手工创建，不进仓库）。故意不带 "-"：缺文件直接启动失败。
-EnvironmentFile=/home/user/site/m-landing.env
+# 邮件由外部转发通道（WorkBuddy 内置邮箱）投递；本机 SMTP 为可选直连通道。
+# 口令文件若有则加载（600，手工创建，不进仓库）；缺失不影响页面与意见墙启动。
+EnvironmentFile=-/home/user/site/m-landing.env
 # 冷启动 /dev/shm 为空：建 0700 目录，拷静态页，再回灌 SD 上每日快照。
 ExecStartPre=/usr/bin/install -d -m 700 /dev/shm/rss-hub /dev/shm/rss-hub/m-landing /dev/shm/rss-hub/m-landing/site
 ExecStartPre=-/bin/cp -f /home/user/site-m/index.html /home/user/site-m/robots.txt /home/user/site-m/sitemap.xml /dev/shm/rss-hub/m-landing/site/

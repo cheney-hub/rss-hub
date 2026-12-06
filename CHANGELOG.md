@@ -8,7 +8,24 @@
 
 ## [Unreleased]
 
-> 以下是本次发版 `1.29.0`（2026-12-06）的内容。
+> 以下是本次发版 `1.29.1`（2026-12-06）的内容。
+
+## [1.29.1] - 2026-12-06
+
+### **修复** m.moreaix.com 502：去掉 Gmail 密码硬依赖，改由外部通道转发邮件
+
+- 根因：8082 服务在 `main()` 里强制校验 `GMAIL_USER` / `GMAIL_APP_PASSWORD`，缺凭据即
+  `SystemExit`，Pi 上未建该 env 文件 → 服务起不来 → Cloudflare Tunnel 转 `localhost:8082`
+  无监听 → 502。页面和意见墙本身没有问题。
+- `m_landing.py`：`main()` 不再因缺邮件凭据拒绝启动；仅当 SMTP 凭据齐全时才走本机直发，
+  否则合格意见保留在 approved 池、等外部转发通道投递。`Mailer.configured()` 提供该判断。
+- `m_backup.py`：新增 `--outbox`（打印未发意见的 JSON，字段 id/ts/text/mail/reason_code，
+  上限 10 条）与 `--mark-sent ID...`（回写 `mail_ts`），供定时转发任务读取与确认，避免重复发送。
+- `m-landing.service`：Gmail env 文件改为可选加载（前缀 `-`），缺失不再拖垮服务。
+- 邮件投递改走 WorkBuddy 内置邮箱（邮件协议）定时转发：`m.moreaix.com` 提交的合格意见先进
+  approved 池，由定时任务用 `--outbox` 取出、发到 `cheneywong@gmail.com`、再用 `--mark-sent`
+  标记已发。用户无需在 Pi 上保存 Gmail 应用专用密码。
+- 测试：改写 fail-fast 用例，新增 outbox / --mark-sent / configured() 用例，用例数 700 → 702。
 
 ## [1.29.0] - 2026-12-06
 
