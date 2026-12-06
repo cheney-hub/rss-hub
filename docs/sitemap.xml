@@ -17,13 +17,28 @@
   </url>
   <url>
     <loc>https://moreaix.com/rss/ai-digest.html</loc>
-    <changefreq>daily</changefreq>
+    <changefreq>hourly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://moreaix.com/rss/ai-brief.html</loc>
+    <changefreq>hourly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://moreaix.com/rss/hot-topics.html</loc>
     <changefreq>hourly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://moreaix.com/rss/board.html</loc>
+    <changefreq>hourly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://moreaix.com/rss/subscribe.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://moreaix.com/</loc>

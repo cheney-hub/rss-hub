@@ -8,7 +8,19 @@
 
 ## [Unreleased]
 
-> 以下是本次发版 `1.28.3`（2026-12-06）的内容。
+> 以下是本次发版 `1.28.4`（2026-12-06）的内容。
+
+## [1.28.4] - 2026-12-06
+
+### **新增** 继续加强 SEO：补齐子页元信息、结构化数据与站点地图
+
+- 看板页与订阅页补 title / description / keywords / canonical / OG 标签，
+  都带「AI 新闻平台」「最快获取最新新闻」定位；热点页补 OG 与 WebPage JSON-LD
+  （`about=Thing(AI 新闻平台)`、`isPartOf=WebSite`）。
+- `sitemap.xml` 补 `ai-brief.html`、`board.html`、`subscribe.html`，
+  AI 摘要与热点页的 `changefreq` 按真实节拍改为 `hourly`（AI 摘要实际 4 小时，
+  用 hourly 是站点地图允许粒度里的较近一档）。
+- 版本号同步到 1.28.4；feed 输出不变，golden 基线保持。
 
 ## [1.28.3] - 2026-12-06
 
