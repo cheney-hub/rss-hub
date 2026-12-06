@@ -91,7 +91,7 @@ CF_DAY_GATE = "/dev/shm/rss-hub/.cf-brief-day"
 CF_HOURS_DEFAULT = "20-23"
 
 PAGE_TITLE = "AI 摘要 · 近四小时"
-AI_PAGE_VERSION = "1.28.7"     # 发版时随 version.py / CHANGELOG 四件套一起改
+AI_PAGE_VERSION = "1.28.8"     # 发版时随 version.py / CHANGELOG 四件套一起改
 
 SUMMARY_SYSTEM = (
     "你是一名中文新闻编辑。只依据用户给出的 RSS 新闻条目写一份中文简报，"
@@ -592,18 +592,49 @@ _SUMMARY_HTML_TEMPLATE = """<!DOCTYPE html>
 <meta property="og:description" content="RSS 新闻 · 近四小时 AI 中文简报">
 <meta property="og:url" content="%s">
 <link rel="canonical" href="%s">
+<!-- 随机配色：在 <style> 之前同步执行，首屏绘制前变量已就位，无闪烁。
+     随机只发生在浏览器本地（每次刷新重掷）；服务端产物逐字节确定，便于缓存/指纹/测试。
+     5 套 HSL 模板共用同一基色相、靠明度阶梯分层，只抖色相 ±5° 不抖明度/饱和，对比度恒定。
+     模板里所有字面 %% 号都写成 %%，保证本模板的 %% 格式化不会出错；成品 HTML 是单 %%。 -->
+<script>(function(){
+  // 全程 ES5 语法 + try/catch：老浏览器缺 setProperty / 不支持 CSS 变量时静默回退，
+  // 页面用下面 CSS 的字面量默认值照常显示，绝不会因为脚本报错而白屏或出错。
+  try {
+    var P=[
+      [195,[30,97,40,99.5,35,16,18,42,28,88,72,38],-3],
+      [35,[40,96,60,99,35,16,18,41,30,87,78,42],-8],
+      [265,[30,97,40,99.5,30,17,16,46,25,89,62,45],-3],
+      [215,[28,11,24,16,30,91,16,66,20,26,80,66],-8],
+      [165,[22,11,18,16,24,90,14,65,16,25,62,62],-6]
+    ];
+    var i=Math.floor(Math.random()*P.length),p=P[i],v=p[1],
+        h=p[0]+Math.random()*10-5,r=document.documentElement,
+        set=function(n,x){r.style.setProperty('--'+n,x);},
+        c=function(a,b){return 'hsl('+h+', '+a+'%%, '+b+'%%)';};
+    set('bg',c(v[0],v[1])); set('card',c(v[2],v[3]));
+    set('ink',c(v[4],v[5])); set('muted',c(v[6],v[7])); set('bd',c(v[8],v[9]));
+    set('ac','hsl('+(h+p[2])+', '+v[10]+'%%, '+v[11]+'%%)');
+    r.style.setProperty('color-scheme',v[1]<50?'dark':'light');
+    r.setAttribute('data-theme',String(i));
+  } catch(e) { /* 任何不支持的特性都退回 CSS 字面量默认值 */ }
+})();</script>
 <style>
-  :root { color-scheme: light dark; }
-  body { max-width: 760px; margin: 0 auto; padding: 24px 18px 48px;
+  :root { color-scheme: light; }
+  body { max-width: 720px; margin: 0 auto; padding: 28px 18px 56px;
          font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-         line-height: 1.75; background: #fafafa; color: #1a1a1a; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  .sub { color: #666; font-size: 13px; margin: 0 0 24px; }
-  .summary-card { background: #fff; border: 1px solid #eee; border-radius: 10px;
-                  padding: 18px 20px; }
-  .summary-card p { margin: 0 0 12px; font-size: 15px; color: #333; }
+         font-size: 15px; line-height: 1.85;
+         background: #fafafa; background: var(--bg, #fafafa);
+         color: #1a1a1a; color: var(--ink, #1a1a1a); }
+  h1 { font-size: 24px; margin: 0 0 6px; padding-left: 11px;
+       border-left: 3px solid #2b7a78; border-left-color: var(--ac, #2b7a78); }
+  .sub { color: #666; color: var(--muted, #666); font-size: 12.5px; margin: 0 0 22px; }
+  .summary-card { background: #fff; background: var(--card, #fff);
+                  border: 1px solid #eee; border-color: var(--bd, #eee);
+                  border-radius: 14px; padding: 20px 22px;
+                  box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+  .summary-card p { margin: 0 0 14px; color: #333; color: var(--ink, #1a1a1a); }
   .summary-card p:last-child { margin-bottom: 0; }
-  footer { margin-top: 28px; color: #999; font-size: 12px; }
+  footer { margin-top: 28px; color: #999; color: var(--muted, #999); font-size: 12px; }
 </style>
 </head>
 <body>

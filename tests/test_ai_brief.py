@@ -181,8 +181,9 @@ class TestRenderSummaryHtml(unittest.TestCase):
     def test_summary_text_is_html_escaped(self):
         page = AS.render_summary_html(
             "<script>alert(1)</script> & 甲", "m", "OpenRouter", "窗口", 3)
-        self.assertNotIn("<script>", page)
-        self.assertIn("&lt;script&gt;", page)
+        # 恶意串原文绝不能进正文；页面里唯一的 <script> 是配色脚本（见下一条用例）
+        self.assertNotIn("<script>alert(1)</script>", page)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", page)
         self.assertIn("&amp; 甲", page)
 
     def test_self_canonical_is_new_page_and_no_cross_links(self):
@@ -204,6 +205,32 @@ class TestRenderSummaryHtml(unittest.TestCase):
         page = AS.render_summary_html("甲。\n\n乙。", "m", "OpenRouter", "窗口", 3)
         self.assertIn('<p class="summary">甲。</p>', page)
         self.assertIn('<p class="summary">乙。</p>', page)
+
+    def test_theme_variables_and_inline_script_are_self_contained(self):
+        """配色走 CSS 变量 + head 内联随机脚本：零外部请求、客户端每次刷新换色。"""
+        page = AS.render_summary_html("摘要", "m", "Cloudflare", "窗口", 3)
+        # 至少要有底色 / 卡片 / 正文 / 强调四组变量（具体色值由配色模板决定）
+        for var in ("--bg", "--card", "--ink", "--ac", "--muted", "--bd"):
+            self.assertIn("var(" + var + ",", page)
+            self.assertIn("set('" + var.lstrip("-") + "'", page)
+        # 随机脚本必须在 head 里同步执行（绘制首屏前设好变量，避免闪烁）
+        head = page.split("</head>", 1)[0]
+        self.assertIn("<script>", head)
+        self.assertIn("Math.random", head)
+        self.assertIn("setProperty", head)
+        # 不引入任何外部 CSS / JS / 字体 / 图片请求（统计脚本由 serve 层注入，不在产物里）
+        self.assertNotIn("<link rel=\"stylesheet\"", page)
+        self.assertNotIn("@import", page)
+        # 安全：不用危险 API，正文仍是服务端转义后的纯文本
+        for bad in ("eval(", "document.write", "innerHTML"):
+            self.assertNotIn(bad, page)
+
+    def test_server_output_is_deterministic(self):
+        """同一入参两次渲染逐字节相同：随机只在客户端，服务端产物可缓存、可比指纹。"""
+        with mock.patch.object(AS.time, "strftime", return_value="2026-12-06 20:00"):
+            a = AS.render_summary_html("摘要", "m", "Cloudflare", "窗口", 3)
+            b = AS.render_summary_html("摘要", "m", "Cloudflare", "窗口", 3)
+        self.assertEqual(a, b)
 
 
 class TestCallTextOpenaiRequest(unittest.TestCase):
