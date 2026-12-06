@@ -16,6 +16,11 @@
     <priority>0.6</priority>
   </url>
   <url>
+    <loc>https://moreaix.com/kindle/</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
     <loc>https://moreaix.com/rss/ai-digest.html</loc>
     <changefreq>hourly</changefreq>
     <priority>0.8</priority>

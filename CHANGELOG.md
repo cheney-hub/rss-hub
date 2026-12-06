@@ -8,7 +8,16 @@
 
 ## [Unreleased]
 
-> 以下是本次发版 `1.28.9`（2026-12-06）的内容。
+> 以下是本次发版 `1.28.10`（2026-12-06）的内容。
+
+## [1.28.10] - 2026-12-06
+
+### **修复** 站点地图补收 Kindle 看板页
+
+- `docs/sitemap.xml` 与 `Pi/site/sitemap.xml` 新增 `https://moreaix.com/kindle/`
+  （`changefreq=daily`、`priority=0.6`）。此前 10 个公开页面里只有它未被收录，
+  而它刚加了 AI 摘要入口、是设备版的重要落地页。两份 sitemap 保持逐字节一致。
+- 条目数 9 → 10；robots.txt 指向的 `https://moreaix.com/sitemap.xml` 仍为唯一权威。
 
 ## [1.28.9] - 2026-12-06
 
