@@ -1,0 +1,13 @@
+[Unit]
+Description=Run AI Chinese brief every 4 hours on the hour (independent from ai-digest)
+
+[Timer]
+# 独立新增节拍：每 4 小时整点（00/04/08/12/16/20）。旧 ai-digest.timer 仍是
+# 07..21 每小时，两者互不干扰。跨零点时当日缓存只有 00:00 起的部分，脚本按
+# 实际可用窗口处理并写日志。
+OnCalendar=*-*-* 00,04,08,12,16,20:00:00
+AccuracySec=10min
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -11,6 +11,7 @@
   * check_rotate_timer_sync   —— Pi 的 systemd timer 节拍 ↔ ROTATE_SECONDS
   * check_test_count_sync     —— README 目录树的用例数 ↔ tests/ 下实际用例数
   * check_journal_snapshot_dir—— 每日快照目录：单元 Environment ↔ 脚本默认值，且必须持久
+  * check_ai_brief_timer    —— AI 简报新页 timer：每 4 小时整点，且不补跑
 
 为什么按「跨文件契约」这条线切，而不是按行随便切：这几项查的都是**两份文件
 有没有对上**，改哪一条都能一眼看出该放哪边；前四项还有一个共性——解析不出来就
@@ -86,6 +87,18 @@ def check_version_sync(rep):
             # CHANGELOG：当前版本号必须出现（Unreleased 说明或 [x.y.z] 段都算）
             rep.add(RC.REQUIRED, name, 0,
                     "CHANGELOG 没有提到当前版本号 %s，发版四件套漏一件" % ver)
+    # AI 摘要页的页脚版本另有自己的常量（Pi 上并不拷 version.py），存在时必须相等。
+    ai_page = os.path.join(RC.ROOT, "Pi", "ai_summary.py")
+    if os.path.exists(ai_page):
+        m_ai = re.search(r'^\s*AI_PAGE_VERSION\s*=\s*"([^"]+)"',
+                         RC.read(ai_page), re.M)
+        if not m_ai:
+            rep.add(RC.REQUIRED, "Pi/ai_summary.py", 0,
+                    "找不到 AI_PAGE_VERSION 常量，AI 摘要页脚版本无法核对")
+        elif m_ai.group(1) != ver:
+            rep.add(RC.REQUIRED, "Pi/ai_summary.py", 0,
+                    "AI 摘要页脚写 %s，与 version.py 的 %s 不一致，发版请同步"
+                    % (m_ai.group(1), ver))
 
 
 _RE_WF_ENV = re.compile(r'^\s*([A-Z][A-Z0-9_]*):\s*"?([0-9.]+)"?\s*$', re.M)
@@ -429,5 +442,47 @@ def check_journal_snapshot_dir(rep):
         rep.add(RC.REQUIRED, JOURNAL_SNAPSHOT_UNIT, 0,
                 "Environment=JOURNAL_SNAPSHOT_DIR=%s 与脚本默认值 %s 不一致；"
                 "只改一边会让本地与 Pi 上的落盘位置对不上" % (unit_val, default))
+
+
+# ---- 1.27.0：独立新增 AI 简报页的 4 小时节拍 ----
+# 新脚本只认「最近 4 小时」的窗口，timer 若退回每小时（或随意挑几个整点），
+# 窗口与触发节拍就对不上：要么重叠烧额度、要么留下没有新条目的空档。
+AI_BRIEF_TIMER = "Pi/services/ai-brief.timer"
+# 只认显式小时列表的整点写法；`07..21:00:00` 这类范围写法换算不出「每 4 小时」，
+# 和 rotate timer 的口径一致：解析不出报必改，不猜数字。
+_RE_AI_CAL_HOURS = re.compile(
+    r"^\s*OnCalendar\s*=\s*\*-\*-\*\s+([0-9,]+):00:00\s*$", re.M)
+_AI_EXPECTED_HOURS = list(range(0, 24, 4))
+
+
+def check_ai_brief_timer(rep):
+    """AI 简报 timer 必须每 4 小时整点触发且 Persistent=false。
+
+    三处都要看：文件存在、OnCalendar 的小时列表等于 00,04,…,20、不补跑。
+    缺文件 / 写法变了都报必改——解析不出来不能静默变成通过，这是本门禁的底线。
+    """
+    path = os.path.join(RC.ROOT, *AI_BRIEF_TIMER.split("/"))
+    if not os.path.exists(path):
+        rep.add(RC.REQUIRED, AI_BRIEF_TIMER, 0,
+                "找不到 AI 简报 timer，无法核对 4 小时节拍")
+        return
+    text = RC.read(path)
+    m = _RE_AI_CAL_HOURS.search(text)
+    if not m:
+        rep.add(RC.REQUIRED, AI_BRIEF_TIMER, 0,
+                "OnCalendar 不是可核对的整点列表写法，应为 "
+                "*-*-* 00,04,08,12,16,20:00:00（每 4 小时）")
+        return
+    try:
+        hours = [int(h) for h in m.group(1).split(",")]
+    except ValueError:
+        hours = []
+    if hours != _AI_EXPECTED_HOURS:
+        rep.add(RC.REQUIRED, AI_BRIEF_TIMER, text[:m.start()].count("\n") + 1,
+                "AI 简报节拍是 %s，应为每 4 小时整点（00,04,08,12,16,20）"
+                % m.group(1))
+    if not re.search(r"^\s*Persistent\s*=\s*false\s*$", text, re.M | re.I):
+        rep.add(RC.REQUIRED, AI_BRIEF_TIMER, 0,
+                "Persistent 必须为 false：补跑会用旧窗口重复消耗免费额度")
 
 

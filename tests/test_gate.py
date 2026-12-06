@@ -207,6 +207,15 @@ class TestVersionSync(Sandbox):
         self.assertEqual([r[1] for r in rep.rows], ["CHANGELOG.md"])
         self.assertEqual(rep.rows[0][0], RC.REQUIRED)
 
+    def test_drifted_ai_page_version_is_required(self):
+        """AI 摘要页脚常量与 version.py 漂移 → 必改（Pi 上没拷 version.py，只能靠这行）。"""
+        self._setup()
+        self.write("Pi/ai_summary.py", 'AI_PAGE_VERSION = "1.7.1"\n')
+        rep = RC.Report()
+        GC.check_version_sync(rep)
+        self.assertEqual([r[1] for r in rep.rows], ["Pi/ai_summary.py"])
+        self.assertEqual(rep.rows[0][0], RC.REQUIRED)
+
     def test_absent_artifacts_are_not_reported(self):
         """两件产物缺席时不报必改（兼容不发布 feed.xml 的仓库形态与最小沙箱）。"""
         self._setup()
@@ -437,7 +446,8 @@ class TestContractModule(Sandbox):
     """
 
     CHECKS = ("check_test_count_sync", "check_version_sync",
-              "check_workflow_sync", "check_rotate_timer_sync")
+              "check_workflow_sync", "check_rotate_timer_sync",
+              "check_ai_brief_timer")
 
     def test_four_checks_live_in_gate_contracts(self):
         for name in self.CHECKS:
@@ -592,6 +602,46 @@ class TestRotateTimerSync(Sandbox):
         rep = RC.Report()
         GC.check_rotate_timer_sync(rep)
         self.assertEqual([r[0] for r in rep.rows], [RC.INFO])
+
+
+class TestAiBriefTimerSync(Sandbox):
+    """1.27.0 的节拍契约：独立新增的 AI 简报 timer 每 4 小时整点、不补跑。"""""
+
+    GOOD = "[Timer]\nOnCalendar=*-*-* 00,04,08,12,16,20:00:00\nPersistent=false\n"
+
+    def test_four_hour_cadence_passes(self):
+        self.write("Pi/services/ai-brief.timer", self.GOOD)
+        rep = RC.Report()
+        GC.check_ai_brief_timer(rep)
+        self.assertEqual(rep.rows, [])
+
+    def test_hourly_cadence_is_required(self):
+        # 退回旧的每小时写法必须与新的 4 小时窗口契约报红
+        self.write("Pi/services/ai-brief.timer",
+                   "[Timer]\nOnCalendar=*-*-* 07..21:00:00\nPersistent=false\n")
+        rep = RC.Report()
+        GC.check_ai_brief_timer(rep)
+        self.assertEqual([r[0] for r in rep.rows], [RC.REQUIRED])
+
+    def test_wrong_hour_list_is_required(self):
+        self.write("Pi/services/ai-brief.timer",
+                   "[Timer]\nOnCalendar=*-*-* 00,03,06,09,12,15,18,21:00:00\n"
+                   "Persistent=false\n")
+        rep = RC.Report()
+        GC.check_ai_brief_timer(rep)
+        self.assertEqual([r[0] for r in rep.rows], [RC.REQUIRED])
+
+    def test_persistent_true_is_required(self):
+        self.write("Pi/services/ai-brief.timer",
+                   "[Timer]\nOnCalendar=*-*-* 00,04,08,12,16,20:00:00\nPersistent=true\n")
+        rep = RC.Report()
+        GC.check_ai_brief_timer(rep)
+        self.assertEqual([r[0] for r in rep.rows], [RC.REQUIRED])
+
+    def test_missing_timer_is_required(self):
+        rep = RC.Report()
+        GC.check_ai_brief_timer(rep)
+        self.assertEqual([r[0] for r in rep.rows], [RC.REQUIRED])
 
 
 class TestJournalSnapshotDir(Sandbox):

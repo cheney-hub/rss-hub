@@ -8,7 +8,49 @@
 
 ## [Unreleased]
 
-> 以下是本次发版 `1.26.0`（2026-12-05）的内容。
+> 以下是本次发版 `1.27.0`（2026-12-06）的内容。
+
+## [1.27.0] - 2026-12-06
+
+### **新增** AI 简报页：每 4 小时中文简报，OpenRouter Free Tier（flint + 备模型）主通道 + Cloudflare 兜底
+
+- 用户定稿：**这是新增功能，原有功能保持不变**。RSS 抓取频率（白天每 5 分钟）不动；
+  旧 `Pi/ai_digest.py` 每小时 20 条榜单 + 一句话理由、`ai-digest.service/timer`、
+  `/dev/shm/rss-hub/ai-digest.html` 与对应测试**零改动**（已用 `git diff` 逐文件核对）。
+- 新增 `Pi/ai_brief.py` + `Pi/services/ai-brief.service` + `Pi/services/ai-brief.timer`：
+  产物 `/dev/shm/rss-hub/ai-brief.html`（经 /rss 暴露为 `moreaix.com/rss/ai-brief.html`），
+  timer `*-*-* 00,04,08,12,16,20:00:00`、`Persistent=false`。`docs/index.html` 加入口链接。
+  新脚本只读当日滚动池、只写新页，原子写用独立 `.ai-brief-` tmp 前缀，不与旧页/池子撞名。
+- 新增共享组件 `Pi/ai_summary.py`：按 `date_raw` 过滤最近 4 小时条目，未来时间守卫；
+  跨零点按当日缓存实际可用窗口处理并写日志；窗口内不足 `AI_MIN_SUMMARY_ITEMS`（默认 3）
+  时保留上一期，绝不拿旧条目硬凑。送模型上限固定 100 条（编号 + 来源 + 80 字摘要）。
+- 主通道 OpenRouter Free Tier（OpenAI 兼容端点），key 只读 `OPENROUTER_API_KEY`
+  （Pi 上由 `/home/user/site/openrouter.env` 注入，权限 600，不进仓库）。Pi 实测原定
+  Gemma 4 26B/31B 持续 429（Google AI Studio 上游限流），默认改为主模型
+  `recursive/flint-v1.1:free` + 备模型 `OPENROUTER_FALLBACK_MODELS`（ernie flash /
+  nemotron reasoning），429 / 报错 / 空正文依次换模型，全挂才退 Cloudflare 免费档
+  （`LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` 路径不变），再失败保留上一期。
+  请求带 `HTTP-Referer` / `X-Title`；推理模型需 `max_tokens=1500`（实测 300 会把 token
+  耗在 reasoning 上，`content=None`），`content` 空 / 非文本一律判失败，不渲染上屏。
+  日志如实写出用了哪一路、哪个模型、是否降级、窗口起止与条目数。不直连 Gemini、
+  不接 Groq；旧 Gemini 路径原样保留但新页不用。
+- README / OPERATIONS 增加「免费资源类型与维护方式」：列明 OpenRouter Free Tier /
+  Cloudflare Workers AI 免费档 / Cloudflare Tunnel / GitHub Actions+Pages / Pi tmpfs，
+  以及 key 路径与权限、降级链、改模型只需改环境变量、日志排障关键词与免费政策不可控性。
+- 页面含生成时间、4 小时窗口、条目数、通道 / 模型与版本；提示词只基于给定条目按主题
+  归纳、不编造、不输出代码块或 JSON；返回正文经去围栏 / Markdown 标记清洗与 HTML 转义后渲染。
+- `Pi/deploy.sh` 上传 `ai_summary.py` / `ai_brief.py` 与新增单元，末尾 `is-active` 自检
+  加入 `ai-brief.timer`；`moreaix-site.service` 的 `Wants` 加入 `ai-brief.service`，
+  `/dev/shm` 重启后立即补页（否则 Persistent=false 的 timer 最长 4 小时才补，期间 404）。
+  `gate_contracts` 的节拍契约改指向 `ai-brief.timer`，并核对 AI 简报页脚常量与 `version.py` 一致。
+- 用例 508 → 559（**新增** `test_ai_brief.py` 45 例：窗口过滤含跨零点 / 未来 / 过期 / 上限、
+  OpenRouter 请求体与 flint 主模型 / 可选覆盖 / Referer+X-Title / max_tokens≥1500、
+  429 换备模型 / 空 content 换备模型 / 主备全挂退 Cloudflare / 缺 key 降级、清洗与转义、页面元信息、主路径兜底；
+  `test_gate.py` 65 → 71：4 小时节拍门禁正反用例 + 简报页脚版本漂移用例；
+  `test_ai_digest.py` 仍 65 例未动）。README / OPERATIONS 参数表与说明同步。
+- 验证：559 例单测全绿，门禁 0 阻断 0 必改，契约检查通过；`tests/golden.txt` 未改
+  （完整版 feed 与旧 AI 页渲染零漂移）。
+
 
 ## [1.26.0] - 2026-12-05
 

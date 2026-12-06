@@ -1,0 +1,45 @@
+sequenceDiagram
+    autonumber
+    participant T as ai-radar.timer
+    participant S as ai-radar.service
+    participant M as RadarMain
+    participant C as StatsEngine
+    participant AS as ai_summary (复用)
+    participant ST as SnapshotStore
+    participant AI as RadarAI
+    participant R as PayloadRenderer
+    participant FS as /dev/shm + SD
+
+    T->>S: OnCalendar 00/04/08/12/16/20 触发
+    S->>M: python3 ai_radar.py (env 注入)
+    M->>M: 读 env；sleep AI_DELAY 错峰
+    M->>C: load_window_items(feed, accum, 24h, now)
+    C->>AS: filter_recent_items / parse_pubdate / window_label
+    AS-->>C: 24h 窗口条目 + 真实窗口文案
+    C->>C: dedupe(_norm_title/_similar_title) → KeywordCluster.group → rank
+    C-->>M: topics(top 20) + source_count
+    alt 条目数 >= AI_RADAR_MIN_ITEMS
+        M->>ST: save(Snapshot slot_end=窗口结束, prune(7d))
+        ST->>FS: mkstemp → os.replace (SD)，删过期
+        ST-->>M: ok
+        opt 有 OPENROUTER_API_KEY / LLM_API_KEY
+            M->>AI: analyze(top_topics)  [RADAR_SYSTEM]
+            AI->>AS: call_text_openai(OpenRouter → CF 兜底)
+            AS-->>AI: text / None
+            AI-->>M: (dict|null, model, route)
+        end
+        M->>R: build_payload(topics, brief, sentiment/focus, window, degraded=false)
+        R-->>M: payload
+        M->>FS: 原子写 /dev/shm/rss-hub/ai-radar.json
+    else 空窗 / 条目不足 / 任一环节异常
+        M->>M: degrade(reason)
+        alt 已有上一期 ai-radar.json
+            M->>FS: 保留上一期文件（不覆盖），仅日志标 degraded
+        else 首次运行且空窗
+            M->>R: build_payload([], brief, null, null, degraded=true, reason)
+            R-->>M: 空榜 payload（含入口，不留白）
+            M->>FS: 原子写 ai-radar.json
+        end
+    end
+    M-->>S: return 0（任何失败都 0，绝不影响主链路）
+    Note over R,FS: 首页/热点榜页 fetch /rss/ai-radar.json?t=... 渲染

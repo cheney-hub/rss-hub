@@ -1,0 +1,111 @@
+classDiagram
+    class RadarConfig {
+        +FEED_XML: str
+        +ACCUM_PATH: str
+        +OUT_JSON: str
+        +SNAPSHOT_DIR: str
+        +KEEP_DAYS: int = 7
+        +TOP_N: int = 20
+        +WINDOW_HOURS: int = 24
+        +MIN_ITEMS: int = 3
+        +MODE: str = "keyword"
+        +AI_DELAY: int = 15
+    }
+    class RadarMain {
+        -cfg: RadarConfig
+        +main() int
+        +run_once(now: datetime) bool
+        -degrade(reason: str) str
+    }
+    class StatsEngine {
+        +load_window_items(feed, accum, hours, now) List~dict~
+        +dedupe(items) List~dict~
+        +build_topics(items, strategy) List~Topic~
+        +rank(topics) List~Topic~
+        +get_clusterer(mode) ClusterStrategy
+    }
+    class ClusterStrategy {
+        <<abstract>>
+        +mode: str
+        +group(items: List~dict~) List~dict~
+    }
+    class KeywordCluster {
+        +mode: str = "keyword"
+        +group(items) List~dict~
+        -ngram(text, n) Counter
+        -label_for(members) str
+    }
+    class AICluster {
+        +mode: str = "ai"
+        +group(items) List~dict~
+        note "P1 预留：关键词预筛+AI归并，本期不实现"
+    }
+    class SnapshotStore {
+        -dir: str
+        +save(snap: Snapshot) bool
+        +load_all() List~Snapshot~
+        +prune(days: int) int
+        +atomic_write(path, text) bool
+    }
+    class RadarAI {
+        +RADAR_SYSTEM: str
+        +analyze(items) Tuple
+        +parse_radar_json(text) Optional~dict~
+    }
+    class PayloadRenderer {
+        +build_payload(topics, brief, ai, window, degraded, reason) dict
+        +topic_view(t: Topic, limit: int) dict
+        +escape(s: str) str
+    }
+    class Topic {
+        +key: str
+        +label: str
+        +report_count: int
+        +source_count: int
+        +sources: List~str~
+        +status: str
+        +mode: str
+        +samples: List~dict~
+    }
+    class Snapshot {
+        +radar_schema: str
+        +slot_end: str
+        +window: str
+        +generated_at: str
+        +source_count: int
+        +item_count: int
+        +topics: List~dict~
+    }
+    class RadarPayload {
+        +window_end_label: str
+        +top_topics: List~Topic~
+        +all_topics: List~Topic~
+        +brief: dict
+        +sentiment: Optional~dict~
+        +focus: Optional~dict~
+        +degraded: bool
+    }
+    class ai_summary {
+        <<external reused>>
+        +SGT: timezone
+        +filter_recent_items(...) List~dict~
+        +window_label(...) str
+        +call_text_openai(...) str
+        +OPENROUTER_ENDPOINT: str
+        +OPENROUTER_MODEL: str
+    }
+
+    RadarMain --> RadarConfig : reads
+    RadarMain --> StatsEngine : uses
+    RadarMain --> SnapshotStore : uses
+    RadarMain --> RadarAI : optional (if key)
+    RadarMain --> PayloadRenderer : uses
+    StatsEngine --> ClusterStrategy : get_clusterer()
+    ClusterStrategy <|-- KeywordCluster
+    ClusterStrategy <|-- AICluster
+    StatsEngine ..> Topic : builds
+    SnapshotStore ..> Snapshot : persists
+    PayloadRenderer ..> RadarPayload : builds
+    RadarPayload o-- Topic
+    RadarAI ..> ai_summary : reuses channel primitives
+    StatsEngine ..> ai_summary : reuses window/SGT/dedup

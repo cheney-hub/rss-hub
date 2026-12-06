@@ -1,6 +1,6 @@
 # 运维手册
 
-当前版本 **v1.26.0**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
+当前版本 **v1.27.0**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
 
 ## 日常操作
 
@@ -84,13 +84,20 @@ python3 tools/gen_minute_workflow.py 13
 | `CF_BEACON_JS` | 控制台 snippet 固定 | beacon 脚本地址，一般不用改。写成环境变量默认值是因为门禁不许源码里出现带真实域名的裸地址 |
 | `JOURNAL_SNAPSHOT_DIR` | `/var/log/journal-archive` | **只有树莓派**：每日日志快照目录，在 SD 卡上，每天只写一次 gz（体积随日志量波动，2026-11-06 实测 20,449 B，不是固定 10KB）；目录由单元的 `LogsDirectory=` 建好（`LogsDirectoryMode=0700` + `UMask=0077`，文件仅属主可读）。改这里要同步 `journal-snapshot.service` 的同名 `Environment=`（门禁核对两者相等且都不是 tmpfs 路径） |
 | `JOURNAL_SNAPSHOT_KEEP_DAYS` | `3` | 快照只留最近 3 份（今天 + 前 2 天），第 4 份起每天 00:05 自动清除 |
-| `GEMINI_API_KEY` | 空（由 `gemini.env` 注入） | **只有树莓派**：Gemini API key，写在 `/home/user/site/gemini.env`（不进仓库，`EnvironmentFile=-` 注入）；仅在 `LLM_PROVIDER=gemini` 时使用，空 = 走兜底保留上一期重点页 |
-| `LLM_API_KEY` | 空（由 `llm.env` 注入） | **只有树莓派**：OpenAI 兼容平台 key；默认后端是 **Cloudflare Workers AI 免费档**（10,000 Neurons/天、无需绑卡，你已有 CF 账号，只需一个带 Workers AI 权限的 API Token），写在 `/home/user/site/llm.env`（不进仓库，`EnvironmentFile=-` 注入）；空 = 走兜底保留上一期重点页。配合 `LLM_PROVIDER`（默认 `openai`，可设 `gemini` 切回 Gemini 后端，需境外网络/代理）、`LLM_MODEL`（默认 `@cf/meta/llama-3.1-8b-instruct-fp8-fast`（基础版 llama-3.1-8b 已于 2026-05-30 下线），免费档；可换更大免费的 70B/30B）、`LLM_BASE_URL`（默认 Cloudflare Workers AI 端点，含你的 account id，见 `ai_digest.py` 常量）使用 |
-| `LLM_BASE_URL` | `https://api.cloudflare.com/client/v4/accounts/<你的id>/ai/v1` | OpenAI 兼容接口基址（默认 Cloudflare Workers AI 免费档）。一般不用改；若换 DeepSeek/通义等，设此变量 + `LLM_MODEL` 即可，无需改代码 |
-| `AI_TOP_N` | `20` | **只有树莓派**：AI 重点页每期从当日滚动池的送选前缀里挑多少条（20 条一页刚好快速看完）。模型被要求回显选中标题并配一句话理由；理由若抄了任何一条的标题会被判无效，页面不出现「标题与那行小字各说各话」 |
-| `AI_ACCUM_PATH` | `/dev/shm/rss-hub/ai-accum.json` | **只有树莓派**：当日滚动池落盘路径（tmpfs，不写 SD），按本地零点重置；现在由 `rss-build` 每 5 分钟（白天）/ 每小时（夜间）经 `accum_update.py`（`ExecStartPost`）持续把最新 120 条并进去、按标题去重，reader 的「全天缓存」视图即读它；`ai_digest.main()` 仍并一次作兜底。AI 从「今天见过的全部条目」而非仅当前 120 快照里挑 |
-| `AI_ACCUM_CAP` | `0` | **只有树莓派**：当日滚动池的**存储**上限。`0` = 不限（默认）：tmpfs 廉价，且池子按本地零点重置、一天去重头条总量有限，内存可忽略；设正整数即变回硬上限（超出丢最旧，安全旋钮不丢）。存储与送选分离：真正送 AI 的条数由 `AI_PROMPT_TOKEN_BUDGET` 决定，调大存储不会顶爆 8B 上下文 |
-| `AI_PROMPT_TOKEN_BUDGET` | `30000` | **只有树莓派**：送选 token 预算——从滚动池按「最新在前」截取前缀送 AI，每条估 150 token、固定开销 500，30000 约可送 196 条；超出真机验证过的 120 条包线，若 CF 端上下文不足会走兜底保留上一期页面（安全失败） |
+| `AI_TOP_N` | `20` | **只有树莓派 / 旧 AI 重点页**：每期从当日滚动池的送选前缀里挑多少条（20 条一页刚好快速看完）。模型回显选中标题并配一句话理由；理由抄了任何标题判无效。1.27.0 新增的 AI 简报页不读它 |
+| `AI_PROMPT_TOKEN_BUDGET` | `30000` | **只有树莓派 / 旧 AI 重点页**：送选 token 预算，每条估 150 token、固定开销 500，约可送 196 条；新增 AI 简报页固定上限 100 条，不读这个变量 |
+| `OPENROUTER_API_KEY` | 空（由 `openrouter.env` 注入） | **只有树莓派 / 1.27.0 新增 AI 简报页的主通道**：OpenRouter Free Tier（OpenAI 兼容端点 `https://openrouter.ai/api/v1`，主模型 flint + 备模型）的 key，写在 `/home/user/site/openrouter.env`（权限 600，不进仓库）。缺 key / 报错 / 限流 / 空返回自动降级到 Cloudflare 免费档，日志如实写明通道 |
+| `OPENROUTER_MODEL` | `recursive/flint-v1.1:free` | **只有树莓派 / 新增 AI 简报页**：OpenRouter 主模型。原定 Gemma 4 26B/31B 在免费档持续 429（Google AI Studio 上游限流），2026-12-06 Pi 实测换成 flint 可正常返回中文摘要；改模型只改这里，不用改代码 |
+| `OPENROUTER_FALLBACK_MODELS` | `baidu/ernie-5.5-flash-preview:free,nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` | **只有树莓派 / 新增 AI 简报页**：主模型 429 / 报错 / 空正文时按逗号顺序依次尝试；全挂才降级 Cloudflare。推理型 nemotron 需 `max_tokens=1500`（默认已设）才有正文 |
+| `OUT_HTML` | `/dev/shm/rss-hub/ai-brief.html`（新页）；旧 AI 页服务仍显式写 `/dev/shm/rss-hub/ai-digest.html` | **只有树莓派**：`ai_brief.py` 的输出路径，经 `/rss` 别名暴露为 `moreaix.com/rss/ai-brief.html`；旧 `ai-digest.html` 结构与内容零改动 |
+| `AI_MIN_SUMMARY_ITEMS` | `3` | **只有树莓派**：近 4 小时窗口内最少条目数；不足则保留上一期页面，绝不拿旧条目硬凑 |
+| `GEMINI_API_KEY` | 空（由 `gemini.env` 注入） | **旧 20 条榜单路径保留**：1.27.0 新增的 AI 简报页不读 Gemini；Pi 上 Google API 曾返回 400（地区不支持），不要作为新页主通道 |
+| `LLM_API_KEY` | 空（由 `llm.env` 注入） | **只有树莓派 / 兜底通道**：Cloudflare Workers AI 免费档 API Token（10,000 Neurons/天、无需绑卡），写在 `/home/user/site/llm.env`（不进仓库，`EnvironmentFile=-` 注入）；主通道不可用时自动接手，两路都缺则保留上一期页面 |
+| `LLM_BASE_URL` | `https://api.cloudflare.com/client/v4/accounts/<你的id>/ai/v1` | 兜底兼容接口基址（默认 Cloudflare Workers AI 免费档）。新增 AI 简报页的 OpenRouter 主端点写在 `ai_summary.OPENROUTER_ENDPOINT`，不走这个变量 |
+| `LLM_MODEL` | `@cf/meta/llama-3.1-8b-instruct-fp8-fast` | 兜底模型名（基础版 llama-3.1-8b 已于 2026-05-30 下线）。主通道模型由 `OPENROUTER_MODEL` 配置，不由此变量覆盖 |
+| `LLM_PROVIDER` | `openai` | 旧 20 条榜单路径保留；新增 AI 简报页不读取它，也不需要切 Gemini |
+| `AI_ACCUM_PATH` | `/dev/shm/rss-hub/ai-accum.json` | **只有树莓派**：当日滚动池落盘路径（tmpfs，不写 SD），按本地零点重置；现在由 `rss-build` 每 5 分钟（白天）/ 每小时（夜间）经 `accum_update.py`（`ExecStartPost`）持续把最新 120 条并进去、按标题去重，reader 的「全天缓存」视图即读它；`ai_digest.main()` 仍并一次作兜底。新增 AI 简报按 `date_raw` 只取最近 4 小时（未来时间守卫），跨零点按当天实际可用窗口处理 |
+| `AI_ACCUM_CAP` | `0` | **只有树莓派**：当日滚动池的**存储**上限。`0` = 不限（默认）：tmpfs 廉价，且池子按本地零点重置、一天去重头条总量有限，内存可忽略；设正整数即变回硬上限（超出丢最旧，安全旋钮不丢）。旧 AI 重点页送选量由 `AI_PROMPT_TOKEN_BUDGET` 决定，新增 AI 简报页固定上限 100 条（`ai_summary.MAX_SUMMARY_ITEMS`），调大存储不会顶爆上下文 |
 | `TITLE_CACHE` | `/dev/shm/rss-hub/title-translations.json` | 英文标题机器译文的缓存路径（tmpfs，不写 SD）。按标题 sha1 存 `{"zh":译文,"by":通道}`，同一条只翻一次；旧版纯字符串 value 仍可读（无通道名，**网页版**标注回退「机器译文」；设备版固定「译：」）。Google（translate-pa）主、MyMemory 兜底都免 key。文件坏/不可写都当空，不影响构建。改路径要同步 `title_translate._cache_path()` 的默认值（门禁核对） |
 
 
@@ -317,6 +324,36 @@ SD 卡仍有极低频的非 journald 写入：`btmp` / `wtmp`（登录记录，�
 |---|---|---|
 | **GitHub**（只发完整版 `feed.xml`） | `rss.yml`，每天 3 次：北京 08:00 / 13:00 / 18:00（UTC `0 0,5,10`） | 不适用（GitHub 不发设备版） |
 | **树莓派**（发设备版 `feed-wrap.xml`） | `rss-build.timer`：白天 07:00–23:59 每 5 分钟、夜间每小时 | `rss-rotate.timer`：**全天每 5 分钟** |
+
+**1.27.0 起还有第三条独立节拍**：`ai-brief.timer` 每 4 小时整点（00/04/08/12/16/20），
+由 `ai_brief.py` 从当日缓存取最近 4 小时条目写**新增的** `ai-brief.html`；
+旧 `ai-digest.timer` 仍是 07..21 每小时、页面仍是 20 条榜单，两者零改动。
+抓取频率（白天每 5 分钟）也完全不变。新页入口加在 `docs/index.html`。
+
+## 免费资源类型与维护方式（1.27.0 AI 简报页）
+
+**用到的免费资源**（免费不等于无限，上游可随时改名单或限流）：
+
+| 资源 | 用途 | 额度 / 限制 |
+|---|---|---|
+| OpenRouter Free Tier | 新 AI 简报页**主通道** | 免费模型 `recursive/flint-v1.1:free`，备模型 `baidu/ernie-5.5-flash-preview:free` / `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`；上游 429 很常见（Gemma 4 已被实测限流），免费不等于无限 |
+| Cloudflare Workers AI 免费档 | 新 AI 简报页**兜底通道**，旧 AI 重点页也用它 | 10,000 Neurons/天；key 是带 Workers AI 权限的 API Token |
+| Cloudflare Tunnel | 公网出口（`moreaix.com/rss/...`） | 免费隧道；静态页经本机 `serve.py` 的 `/rss` 别名暴露 |
+| GitHub Actions / GitHub Pages | 完整版 `feed.xml` 与静态页的 CI / 发布 | 免费额度；Pi 侧产物不进仓库，AI 简报页只在 Pi 生成 |
+| Pi 本机 `/dev/shm` tmpfs | `ai-accum.json`、`ai-brief.html`、`feed.xml` 等运行中产物 | 内存盘、零 SD 写入；**重启即清空**，但 `moreaix-site.service` 的 `Wants=` 会立即拉起 rss-build / ai-digest / ai-brief 补页，下一档 timer 再刷新 |
+
+**key 存放与权限**：`OPENROUTER_API_KEY` 只放在 `/home/user/site/openrouter.env`（权限 600、属主 user，仅一行）；Cloudflare token 放在 `/home/user/site/llm.env`（同样 600）。两个文件都由 `EnvironmentFile=-` 注入，不进仓库；缺文件时服务照常启动、脚本走兜底。
+
+**降级链与失败语义**：OpenRouter 主模型 → `OPENROUTER_FALLBACK_MODELS` 里的备模型（429 / 空正文 / 报错都换下一个）→ Cloudflare Workers AI 免费档 → 两路都失败就保留上一期 `ai-brief.html`（从没有过才写自包含占位页）。任何失败都 `exit 0`，绝不连累 rss-build / moreaix-site。
+
+**上游模型改名 / 下线怎么办**：只改 `ai-brief.service` 的 `OPENROUTER_MODEL` 与 `OPENROUTER_FALLBACK_MODELS` 两个环境变量，`daemon-reload && restart ai-brief.timer` 即可，**不用改代码**；推理型模型若出现 `content=None / finish_reason=length`，把 max_tokens 调大（代码默认已经 1500，常量在 `ai_summary._SUMMARY_MAX_TOKENS`）。
+
+**日常发现免费额度没了 / 主通道挂了**：看 `journalctl -u ai-brief.service`：
+- `摘要通道：OpenRouter（模型 ...），未降级` = 主通道正常；
+- `换下一个模型` / `降级到 Cloudflare 免费档` = OpenRouter 主备都失败，已用兜底；
+- `兜底：保留上一期页面` = 两路都没出正文，页面保持上一期（条目不足也会这样）。
+
+**为什么这样设计**：不依赖单一免费资源——OpenRouter 限流就换模型、再退 Cloudflare；Cloudflare 也失败就保留上一期；GitHub 与 Pi 各出各的产物，/tmpfs 重启时由 `moreaix-site.service` 的 `Wants` 立即补页、下一档 timer 再刷新。上游免费政策不可控，但这套链的每一层都只影响“新页是否刷新”，不影响订阅与设备轮播。
 
 > 上表只说 `Pi/` 这一套。**Kindle 看板是另一个项目**（`kindle/`，有自己独立的 `deploy.sh`
 > 与 `kindle-screen.{path,service}`），它不参与这条轮播节拍，只在 `feed.xml` 被重写时
