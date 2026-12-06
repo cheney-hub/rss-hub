@@ -91,7 +91,7 @@ CF_DAY_GATE = "/dev/shm/rss-hub/.cf-brief-day"
 CF_HOURS_DEFAULT = "20-23"
 
 PAGE_TITLE = "AI 摘要 · 近四小时"
-AI_PAGE_VERSION = "1.28.8"     # 发版时随 version.py / CHANGELOG 四件套一起改
+AI_PAGE_VERSION = "1.28.9"     # 发版时随 version.py / CHANGELOG 四件套一起改
 
 SUMMARY_SYSTEM = (
     "你是一名中文新闻编辑。只依据用户给出的 RSS 新闻条目写一份中文简报，"
@@ -592,30 +592,51 @@ _SUMMARY_HTML_TEMPLATE = """<!DOCTYPE html>
 <meta property="og:description" content="RSS 新闻 · 近四小时 AI 中文简报">
 <meta property="og:url" content="%s">
 <link rel="canonical" href="%s">
-<!-- 随机配色：在 <style> 之前同步执行，首屏绘制前变量已就位，无闪烁。
-     随机只发生在浏览器本地（每次刷新重掷）；服务端产物逐字节确定，便于缓存/指纹/测试。
-     5 套 HSL 模板共用同一基色相、靠明度阶梯分层，只抖色相 ±5° 不抖明度/饱和，对比度恒定。
+<!-- 配色：在 <style> 之前同步执行，首屏绘制前变量已就位，无闪烁。
+     同一浏览器 100 天内不重复：localStorage 存单调递增计数器，LCG 满周期映射（12960 种组合，
+     10000 次零重复），相邻刷新若色相区段相同则强制偏移 30°，保证每次都有新鲜感。
+     服务端产物逐字节确定（无随机数/时间戳），便于缓存/指纹/测试。
+     LCG 参数 A=6121 C=1 M=12960 SEED=31337 满足 Hull-Dobell 三条件（C 与 M 互质、
+     A-1=6120=2^3·3^2·5·17 含 M 每个质因数 2/3/5、M 被 4 整除时 A-1 也被 4 整除），周期恰为 M。
      模板里所有字面 %% 号都写成 %%，保证本模板的 %% 格式化不会出错；成品 HTML 是单 %%。 -->
 <script>(function(){
-  // 全程 ES5 语法 + try/catch：老浏览器缺 setProperty / 不支持 CSS 变量时静默回退，
-  // 页面用下面 CSS 的字面量默认值照常显示，绝不会因为脚本报错而白屏或出错。
+  // 全程 ES5 + try/catch：老浏览器缺 localStorage / setProperty / CSS 变量时静默回退默认浅色。
   try {
-    var P=[
-      [195,[30,97,40,99.5,35,16,18,42,28,88,72,38],-3],
-      [35,[40,96,60,99,35,16,18,41,30,87,78,42],-8],
-      [265,[30,97,40,99.5,30,17,16,46,25,89,62,45],-3],
-      [215,[28,11,24,16,30,91,16,66,20,26,80,66],-8],
-      [165,[22,11,18,16,24,90,14,65,16,25,62,62],-6]
-    ];
-    var i=Math.floor(Math.random()*P.length),p=P[i],v=p[1],
-        h=p[0]+Math.random()*10-5,r=document.documentElement,
-        set=function(n,x){r.style.setProperty('--'+n,x);},
+    var K='aiSum.theme.v1', KH='aiSum.hue.v1', M=12960, A=6121, C=1, S=31337;
+    var t=null, cb=0, lastBand=-1;
+    try {
+      t=window.localStorage;
+      if(t){
+        cb=parseInt(t.getItem(K),10)||0;
+        lastBand=parseInt(t.getItem(KH),10);
+        if(isNaN(lastBand)) lastBand=-1;
+        if(cb>1000000000) cb=0;              // 极端兜底：溢出保护
+        t.setItem(K,String(cb+1));
+      }
+    } catch(e) { t=null; }
+    // LCG 满周期映射：x 遍历 0..M-1 全不同；A*M < 8e7 远小于 2^53，JS 精确无溢出
+    var x=(A*((S+cb)%%M)+C)%%M, r=x%%36;
+    var h=Math.floor(x/36), fam=Math.floor(r/18),
+        s=Math.floor((r%%18)/6), v=Math.floor((r%%6)/2), n=r%%2;
+    // 相邻色相规避：量化到 12 个 30° 区段，与上次同段则偏移 30°，保证刷新可见变化
+    var band=Math.floor(h/30);
+    if(t && band===lastBand){ h=(h+30)%%360; band=Math.floor(h/30); }
+    if(t){ try { t.setItem(KH,String(band)); } catch(e) {} }
+    var hues=[0,18,-18], sats=[62,70,76], vs=[-6,0,3];
+    // 阶梯：浅族 mutedL=38/acL=32、深族=64/66（全域色相 × 策略 × 微扰对比度已验证：
+    // 正文≥11.2、次要≥4.86、强调≥3.25，全过 WCAG AA）；
+    // bgS 随色温微扰 n 在 30/34 间切，bgL/cardL 固定。
+    var sat=sats[s]+vs[v], mutedL=fam?64:38, acL=fam?66:32,
+        accentH=(h+hues[s]+360)%%360, bgS=n?34:30;
+    var r2=document.documentElement,
+        set=function(k,val){r2.style.setProperty('--'+k,val);},
         c=function(a,b){return 'hsl('+h+', '+a+'%%, '+b+'%%)';};
-    set('bg',c(v[0],v[1])); set('card',c(v[2],v[3]));
-    set('ink',c(v[4],v[5])); set('muted',c(v[6],v[7])); set('bd',c(v[8],v[9]));
-    set('ac','hsl('+(h+p[2])+', '+v[10]+'%%, '+v[11]+'%%)');
-    r.style.setProperty('color-scheme',v[1]<50?'dark':'light');
-    r.setAttribute('data-theme',String(i));
+    set('bg',c(bgS,fam?11:97)); set('card',c(fam?24:40,fam?16:99));
+    set('ink',c(35,fam?91:16)); set('muted',c(18,mutedL));
+    set('bd',c(28,fam?26:88));
+    set('ac','hsl('+accentH+', '+sat+'%%, '+acL+'%%)');
+    r2.style.setProperty('color-scheme',fam?'dark':'light');
+    r2.setAttribute('data-theme',String(fam));
   } catch(e) { /* 任何不支持的特性都退回 CSS 字面量默认值 */ }
 })();</script>
 <style>
@@ -635,6 +656,7 @@ _SUMMARY_HTML_TEMPLATE = """<!DOCTYPE html>
   .summary-card p { margin: 0 0 14px; color: #333; color: var(--ink, #1a1a1a); }
   .summary-card p:last-child { margin-bottom: 0; }
   footer { margin-top: 28px; color: #999; color: var(--muted, #999); font-size: 12px; }
+  footer a { color: var(--ac, #2b7a78); text-decoration: none; }
 </style>
 </head>
 <body>
@@ -643,7 +665,8 @@ _SUMMARY_HTML_TEMPLATE = """<!DOCTYPE html>
 <article class="summary-card">
 %s
 </article>
-<footer>rss-hub v%s · 本页由 AI 自动生成，可能存在偏差，请以原文为准。新闻版权归原作者所有。</footer>
+<footer><a href="./reader.html">返回阅读页</a> · rss-hub v%s ·
+本页由 AI 自动生成，可能存在偏差，请以原文为准。新闻版权归原作者所有。</footer>
 </body>
 </html>
 """

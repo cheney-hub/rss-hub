@@ -1,8 +1,6 @@
-"""独立新增的近 4 小时 AI 中文简报页（Pi/ai_brief.py）离线测试。
-
-用打桩代替真实 LLM 调用；**不触碰旧 ai-digest 页的任何断言**（那些仍在
-tests/test_ai_digest.py 里）。覆盖窗口过滤、三层降级链（Pollinations→智谱→CF）、
-Cloudflare 日门闩、清洗转义、页面元信息与「条目不足/全挂保留上一期」的兜底。
+"""近 4 小时 AI 中文简报页（Pi/ai_brief.py）离线测试：打桩代替真实 LLM，
+覆盖窗口过滤、三层降级链（Pollinations→智谱→CF）、CF 日门闩、清洗转义、
+页面元信息与「条目不足 / 全挂保留上一期」兜底；不碰旧 ai-digest 页断言（在 test_ai_digest.py）。
 """
 import io
 import json
@@ -207,23 +205,27 @@ class TestRenderSummaryHtml(unittest.TestCase):
         self.assertIn('<p class="summary">乙。</p>', page)
 
     def test_theme_variables_and_inline_script_are_self_contained(self):
-        """配色走 CSS 变量 + head 内联随机脚本：零外部请求、客户端每次刷新换色。"""
+        """配色走 CSS 变量 + head 内联脚本：零外部请求、确定性无重复。"""
         page = AS.render_summary_html("摘要", "m", "Cloudflare", "窗口", 3)
-        # 至少要有底色 / 卡片 / 正文 / 强调四组变量（具体色值由配色模板决定）
-        for var in ("--bg", "--card", "--ink", "--ac", "--muted", "--bd"):
+        for var in ("--bg", "--card", "--ink", "--ac", "--muted", "--bd"):  # 底色/卡片/正文/强调等
             self.assertIn("var(" + var + ",", page)
             self.assertIn("set('" + var.lstrip("-") + "'", page)
-        # 随机脚本必须在 head 里同步执行（绘制首屏前设好变量，避免闪烁）
-        head = page.split("</head>", 1)[0]
+        head = page.split("</head>", 1)[0]     # 脚本须在 head 同步执行，绘制首屏前设好变量
         self.assertIn("<script>", head)
-        self.assertIn("Math.random", head)
         self.assertIn("setProperty", head)
-        # 不引入任何外部 CSS / JS / 字体 / 图片请求（统计脚本由 serve 层注入，不在产物里）
-        self.assertNotIn("<link rel=\"stylesheet\"", page)
-        self.assertNotIn("@import", page)
-        # 安全：不用危险 API，正文仍是服务端转义后的纯文本
-        for bad in ("eval(", "document.write", "innerHTML"):
+        # 100 天不重复：localStorage 计数器 + LCG 满周期 + 相邻色相规避（不再靠随机）
+        for anchor in ("localStorage", "M=12960", "A=6121", "aiSum.theme.v1", "lastBand"):
+            self.assertIn(anchor, head)
+        self.assertNotIn("Math.random", head)
+        for ext in ("<link rel=\"stylesheet\"", "@import"):  # 零外部请求；beacon 由 serve 层注入
+            self.assertNotIn(ext, page)
+        for bad in ("eval(", "document.write", "innerHTML"):  # 正文仍是服务端转义后的纯文本
             self.assertNotIn(bad, page)
+
+    def test_footer_has_back_link_to_reader(self):
+        """页脚要有返回阅读页的同目录相对链接（产物在 /rss 下，reader 也在 /rss 下）。"""
+        page = AS.render_summary_html("摘要", "m", "Cloudflare", "窗口", 3)
+        self.assertIn('<a href="./reader.html">返回阅读页</a>', page)
 
     def test_server_output_is_deterministic(self):
         """同一入参两次渲染逐字节相同：随机只在客户端，服务端产物可缓存、可比指纹。"""
