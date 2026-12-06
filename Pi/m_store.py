@@ -142,11 +142,28 @@ class IdeaStore:
         return True
 
     def latest(self, limit=LATEST_LIMIT):
-        """Return at most `limit` newest ideas, exposing only id/ts/text."""
+        """Return at most `limit` newest ideas with optional AI comment."""
         count = max(0, min(int(limit), MAX_APPROVED))
         rows = self.load(APPROVED_FILE)[-count:] if count else []
-        return [{"id": r["id"], "ts": r["ts"], "text": r["text"]}
+        return [{"id": r["id"], "ts": r["ts"], "text": r["text"],
+                 "comment": r.get("comment", "")}
                 for r in reversed(rows)]
+
+    def need_comment(self, limit=LATEST_LIMIT):
+        """Return approved ideas still lacking an AI comment."""
+        count = max(0, min(int(limit), MAX_APPROVED))
+        rows = [r for r in self.load(APPROVED_FILE) if not r.get("comment")]
+        return [{"id": r["id"], "ts": r["ts"], "text": r["text"]}
+                for r in list(reversed(rows))[:count]]
+
+    def set_comment(self, idea_id, comment):
+        """Attach an AI review comment to one approved idea."""
+        with self._lock:
+            rows = self.load(APPROVED_FILE)
+            for rec in rows:
+                if rec.get("id") == idea_id:
+                    rec["comment"] = str(comment)[:500]
+            _write_path(self.path(APPROVED_FILE), rows, MAX_APPROVED)
 
     def snapshot(self, dest):
         """Atomically snapshot approved ideas and pending mail retries."""

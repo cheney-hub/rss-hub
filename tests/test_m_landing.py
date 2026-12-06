@@ -120,7 +120,8 @@ class StoreTests(unittest.TestCase):
         latest = store.latest()
         self.assertEqual([r["id"] for r in latest],
                          ["idea06", "idea05", "idea04", "idea03", "idea02"])
-        self.assertTrue(all(set(r) == {"id", "ts", "text"} for r in latest))
+        self.assertTrue(all(set(r) == {"id", "ts", "text", "comment"}
+                            for r in latest))
         store.add_pending(make_rec("bad-one"))
         store.resolve("bad-one", "reject", "SPAM")
         self.assertEqual(store.load(m_store.PENDING_FILE)[0]["verdict"],
@@ -312,7 +313,7 @@ class HandlerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual((data["code"], data["message"]), (0, "ok"))
         idea = data["data"]["ideas"][0]
-        self.assertEqual(set(idea), {"id", "ts", "text"})
+        self.assertEqual(set(idea), {"id", "ts", "text", "comment"})
         self.assertNotIn("secret-model", json.dumps(data))
 
     def test_honeypot_non_json_and_oversize(self):
@@ -406,8 +407,9 @@ class PageTests(unittest.TestCase):
         with open(path, "r", encoding="utf-8") as fh:
             html = fh.read()
         required = (
-            "moreaix.com — A Chinese-Language Window on Global News",
-            "Global news, in Chinese. Free, fast, and open to everyone.",
+            "moreaix.com — Applied AI, deployed",
+            "Applied AI, deployed. Real systems, not demos behind glass.",
+            "Built, not pitched", "Edge to cloud", "Always learning",
             "Help shape what AI does next", "Share your idea",
             "Send idea", "Latest ideas",
             "Your idea for AI", "Email (optional, if you'd like a reply)",
@@ -419,6 +421,19 @@ class PageTests(unittest.TestCase):
             self.assertIn('id="%s"' % field, html)
         self.assertIn("textContent", html)
         self.assertNotIn("innerHTML", html)
+        self.assertIn("items[i].comment", html)
+        self.assertIn("p.comment", html)
+
+    def test_mobile_viewport_and_responsive_layout(self):
+        """Mobile viewport meta and a small-screen media query are present."""
+        path = os.path.join(ROOT, "Pi", "site-m", "index.html")
+        with open(path, "r", encoding="utf-8") as fh:
+            html = fh.read()
+        self.assertIn('name="viewport"', html)
+        self.assertIn("width=device-width, initial-scale=1", html)
+        self.assertIn("@media (max-width:600px)", html)
+        self.assertIn("font-size:16px", html)  # iOS 聚焦不缩放
+        self.assertIn("width:100%", html)  # 按钮移动端全宽
 
     def test_no_unsafe_js_and_no_external_assets(self):
         """No eval, document.write, CDN, font, or image references."""
@@ -492,6 +507,38 @@ class BackupTests(unittest.TestCase):
         payload = json.loads(write.call_args[0][0])
         self.assertEqual([r["id"] for r in payload], ["pending"])
         self.assertEqual(set(payload[0]), set(m_backup.OUTBOX_FIELDS))
+
+    def test_comment_roundtrip_and_latest_exposes_it(self):
+        """set_comment writes an AI note; latest() surfaces it, need_comment hides it."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        store = m_store.IdeaStore(os.path.join(tmp.name, "data"))
+        rec = make_rec("note-1", verdict="ok", reason="OK")
+        store.add_pending(rec)
+        store.resolve(rec["id"], "ok", "OK")
+        self.assertEqual(len(store.need_comment()), 1)
+        store.set_comment(rec["id"], "A clear, useful idea.")
+        self.assertEqual(store.need_comment(), [])
+        latest = store.latest(5)
+        self.assertEqual(latest[0]["comment"], "A clear, useful idea.")
+        self.assertEqual(set(latest[0]), {"id", "ts", "text", "comment"})
+
+    def test_comment_entry_point(self):
+        """--need-comment lists and --comment writes through the CLI."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        store = m_store.IdeaStore(os.path.join(tmp.name, "data"))
+        rec = make_rec("note-2", verdict="ok", reason="OK")
+        store.add_pending(rec)
+        store.resolve(rec["id"], "ok", "OK")
+        with mock.patch.object(m_backup, "IdeaStore", return_value=store), \
+                mock.patch("sys.stdout.write") as write:
+            self.assertEqual(m_backup.main(["--need-comment"]), 0)
+        self.assertEqual(json.loads(write.call_args[0][0])[0]["id"], "note-2")
+        with mock.patch.object(m_backup, "IdeaStore", return_value=store):
+            self.assertEqual(
+                m_backup.main(["--comment", "note-2", "Worth exploring."]), 0)
+        self.assertEqual(store.latest(5)[0]["comment"], "Worth exploring.")
 
     def test_review_lists_unjudged_and_resolve_moves_them(self):
         """--review shows AI_UNAVAILABLE ideas; --approve publishes, --reject hides."""

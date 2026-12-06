@@ -8,7 +8,23 @@
 
 ## [Unreleased]
 
-> 以下是本次发版 `1.29.2`（2026-12-06）的内容。
+> 以下是本次发版 `1.29.3`（2026-12-06）的内容。
+
+## [1.29.3] - 2026-12-06
+
+### **修正** m.moreaix.com 介绍文案对齐主站 + 手机适配 + 每条留言 AI 点评
+
+- 文案：英文页此前把 moreaix.com 写成「中文 RSS 聚合器」，与主站实际定位不符。主站现为
+  **Applied AI, deployed**（把 AI 系统真正部署到现实世界运行）。H1、副标题、meta/OG/JSON-LD、
+  优势清单、页脚全部改写对齐主站；意见收集表保留（正好契合「你希望 AI 做什么」）。
+- 手机适配：新增 viewport（已有，保留）与小屏 `@media (max-width:600px)`——标题/间距收缩、
+  输入框与按钮 16px 防 iOS 聚焦缩放、按钮全宽、卡片内边距收紧。
+- 每条留言 AI 点评：`m_store.IdeaStore` 新增可选 `comment` 字段（不在必填 FIELDS 内，旧记录照常加载）、
+  `set_comment()` / `need_comment()`；`m_backup.py` 新增 `--need-comment` 与 `--comment ID TEXT`；
+  `/api/ideas` 的 latest() 带出 comment；页面用 `textContent` 渲染「AI: …」点评（不用 innerHTML）。
+- 转发任务在复核/发信后用 `--need-comment` 取出公开意见，由它自己的 AI 写一句短评，用 `--comment`
+  回写，逐条补齐。
+- 用例数 703 → 706。
 
 ## [1.29.2] - 2026-12-06
 

@@ -8,6 +8,7 @@
 --mark-sent records that given idea ids have been forwarded.
 --review prints ideas the Pi moderator could not judge (AI_UNAVAILABLE).
 --approve / --reject resolve a reviewed idea using the external AI's verdict.
+--need-comment lists published ideas lacking an AI comment; --comment writes one.
 """
 import argparse
 import json
@@ -68,9 +69,12 @@ def main(argv=None):
     parser.add_argument("--review", action="store_true")
     parser.add_argument("--approve", nargs="+", metavar="ID")
     parser.add_argument("--reject", nargs="+", metavar="ID")
+    parser.add_argument("--need-comment", action="store_true")
+    parser.add_argument("--comment", nargs=2, metavar=("ID", "TEXT"))
     args = parser.parse_args(argv)
     chosen = (args.snapshot, args.retry_mail, args.outbox, bool(args.mark_sent),
-              args.review, bool(args.approve), bool(args.reject))
+              args.review, bool(args.approve), bool(args.reject),
+              args.need_comment, bool(args.comment))
     if sum(bool(x) for x in chosen) != 1:
         parser.error("choose exactly one action")
     store = IdeaStore(DEFAULT_ROOT)
@@ -87,6 +91,11 @@ def main(argv=None):
         print("approved=%d" % _resolve(store, args.approve, "ok", "OK"))
     elif args.reject:
         print("rejected=%d" % _resolve(store, args.reject, "reject", "REVIEWED"))
+    elif args.need_comment:
+        _emit(store.need_comment(), REVIEW_FIELDS, OUTBOX_LIMIT)
+    elif args.comment:
+        store.set_comment(args.comment[0], args.comment[1])
+        print("comment set id=%s" % args.comment[0])
     else:
         valid = {r["id"] for r in store.load(APPROVED_FILE)}
         done = 0

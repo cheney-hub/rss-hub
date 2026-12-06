@@ -1,6 +1,6 @@
 # 运维手册
 
-当前版本 **v1.29.2**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
+当前版本 **v1.29.3**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
 
 ## 日常操作
 
@@ -479,7 +479,7 @@ SD 卡仍有极低频的非 journald 写入：`btmp` / `wtmp`（登录记录，�
 
 轮换：GitHub → Settings → Developer settings → Personal access tokens → 吊销旧的、生成新的 → 更新 Secret。
 
-## m.moreaix.com 英文页与意见系统（1.29.2）
+## m.moreaix.com 英文页与意见系统（1.29.3）
 
 独立主机 `m.moreaix.com` 用一条新的 Tunnel Public Hostname 指向 Pi 的 `127.0.0.1:8082`，
 与根域 8081 的 `moreaix-site.service` 完全隔离；**不要**复用 8081，它的 POST 被测试锁定为 405。
@@ -514,6 +514,20 @@ python3 /home/user/pi-pipeline/m_backup.py --reject ID…             # 判定�
 ```
 
 这样即使 Pi 的两路模型同时限流，正常意见也能被转发任务的 AI 复核后上墙，不会静默丢失。
+
+每条公开留言都带一句 AI 点评（页面显示为「AI: …」）。`comment` 是可选字段，不在必填 FIELDS 里，
+旧记录照常加载；转发任务这样补齐：
+
+```sh
+python3 /home/user/pi-pipeline/m_backup.py --need-comment    # 列出还没点评的公开意见
+python3 /home/user/pi-pipeline/m_backup.py --comment ID "一句短评"   # 写回点评
+```
+
+点评由转发任务的 AI 生成（简短、中立、就事论事），页面用 `textContent` 渲染，不含 HTML。
+
+英文页文案对齐主站 `moreaix.com` 的真实定位（**Applied AI, deployed**，不是 RSS 聚合器），
+并带小屏 `@media (max-width:600px)` 适配手机：输入框/按钮 16px 防 iOS 聚焦缩放、按钮全宽、
+间距收紧。改文案或样式同样走发版四件套 + 上面这套测试。
 **v1.29.0 及以前**用的是 Pi 直连 Gmail SMTP，需要在 Pi 手工建 `m-landing.env`（600，不进仓库）；
 若已建，内容形如 `GMAIL_USER=…` 与 `GMAIL_APP_PASSWORD=…`，会被自动加载走直发。
 
