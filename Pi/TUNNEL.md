@@ -73,7 +73,7 @@
 - 顺带把 `www.moreaix.com` 也指到 `localhost:8081` 即可（同一条规则换个 hostname）。
 - `m.moreaix.com` 是**另一条** Public Hostname：Subdomain `m`、Domain `moreaix.com`、
   Path 留空、Service `HTTP` / `localhost:8082`，由 `m-landing.service` 出英文页与意见 API。
-  不要指到 8081 —— 那边 POST 固定 405。细节见 [OPERATIONS.md](../OPERATIONS.md#mmoreaixcom-英文页与意见系统1293)。
+  不要指到 8081 —— 那边 POST 固定 405。细节见 [OPERATIONS.md](../OPERATIONS.md#mmoreaixcom-英文页与意见系统1294)。
 
 ## 第 3 步：在树莓派安装 cloudflared
 
@@ -157,7 +157,8 @@ curl -s  https://moreaix.com/rss/feed.xml | head -n 20
 
 ## 第 6 步（可选）：把 Kindle 看板也放到公网
 
-看板图原本只打算在局域网里用（8082 那台，现已连同单元文件删除），走到了这一步就把它并进公网那条：
+看板图原本只打算在局域网里用（旧 8082 那台已连同单元文件删除；现在的 8082 是另一个服务——
+`m-landing.service` 的回环英文页，与此无关），走到了这一步就把它并进公网那条：
 `moreaix.com` 的隧道是 Pi **主动出站**连到 Cloudflare 的，不需要任何入站规则 ——
 所以它恰好绕开了 Pi 那层让我们试不通的防火墙。
 

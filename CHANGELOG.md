@@ -19,6 +19,9 @@
   502 排障；`Pi/deploy.sh` 的 env 注释对齐可选直发。
 - 测试隔离：`test_ai_digest.py` 两组 `main()` 用例改用临时滚动池，避免 Windows 本机
   共享 `/dev/shm` 残留让「指纹未变跳过 CF」误红；线上代码不变，用例数仍 706。
+- 全仓审核：修 m_filter 脏输出误杀、`build_feed` 空行打断备用地址分组、`ai_digest` 滚动池
+  脏元素、`hot_ai` 智谱 stream 参数、Kindle stop/doctor 自检、m-landing-backup oneshot 前缀；
+  用例数 706 → 709。文档同步 git 备份现状、发信口径、锚点与过期数字。
 
 > 以下为已发布版本，最新在上。
 

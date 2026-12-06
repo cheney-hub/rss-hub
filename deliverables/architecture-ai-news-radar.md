@@ -1,5 +1,11 @@
 # 系统设计 · MoreAIX「AI 新闻雷达」增量
 
+> **实现状态（2026-12-06 补注）**：这是基于 v1.26.0 基线的当时设计快照。落地时 P0 已调整：
+> 热点榜用 `hot-topics.timer`（每小时 :02，非本文 00/04/…/20 每 4 小时），聚类默认
+> `AI_RADAR_MODE=ai`（非 keyword），脚本命名为 `hot_core/hot_ai/hot_render/hot_topics.py`
+> （非 `radar_*`）；P1 的 AI 聚类已并入 P0 实现。图中的 `ai-radar.timer`、每 4 小时节拍、
+> `keyword` 默认值均为当时的设计值，不是现行事实。现行行为以 `Pi/` 代码与 `OPERATIONS.md` 为准。
+
 | 项 | 内容 |
 |---|---|
 | 文档类型 | 系统设计 + 任务分解（增量） |

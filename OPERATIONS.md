@@ -546,9 +546,17 @@ SEO 文件各管各的主机：英文页的 canonical / og:url / JSON-LD 指向 
 `/var/lib/m-landing/` 由 `StateDirectory=m-landing` 建（0700）。**突发断电最多丢最近 24 小时
 意见**，这是低写盘策略的明确代价；不要把快照改成每次提交都写。
 
-过滤语义：只有 AI 判定 `verdict=ok` 才写 `ideas.jsonl` 并进邮件；两路模型全挂记
-`AI_UNAVAILABLE`，**不公开、不发信**，绝不先放行。邮件主题只有 `[idea] <id>`，正文才含
-意见全文；日志只记 id / 状态 / 异常类名，不记正文或密码。
+过滤语义与「上墙 / 发信」是两件事，别混为一谈：
+
+- **上墙**：只有 AI 判定 `verdict=ok`（或外部复核 `--approve`）才写 `ideas.jsonl`；
+  两路模型全挂记 `AI_UNAVAILABLE`，**不公开**，绝不先放行。
+- **发信**：v1.29.4 起「收到即发、只发一封」——每条 pending 意见（含 reject /
+  `AI_UNAVAILABLE`）都由 `--received` 发一封回执，ok 意见被 `resolve` 移入 approved 后
+  由 `--outbox` 发那封（格式不同但同样只发一封）。所以「不发信」只对**上墙**成立，
+  不能拿来描述整个意见链路。
+
+邮件主题只有 `[idea] <id>`，正文才含意见全文；日志只记 id / 状态 / 异常类名，
+不记正文或密码。
 
 验收命令：
 
@@ -633,13 +641,13 @@ curl -s https://moreaix.com/rss/feed.xml | grep -o '<generator>[^<]*'
 仓库本身即完整备份：源清单、脚本、工作流、生成物、历史全在里面，恢复只需 `git clone` 再重开一次 Pages。
 `feeds.txt` 建议另存一份——它是唯一无法自动重建的资产。
 
-`docs/feed.xml` 的 git 备份**每天一次**，一天一条提交。判断依据是「`docs/feed.xml` 最后一次提交的
-日期是不是今天（UTC）」——**不是**钉在 UTC 00 点那一轮：GitHub 会把 00:07 整档跳过，钉死等于当天
-一次都不备份（2026-10-30 实测就漏了一天）。改成按日期判断后，当天**第一档跑起来的那轮**负责提交，
-之后各轮自动跳过，被跳档也不影响。
-不在发布轮里频繁提交的理由：Pages 是 artifact 部署，线上那份才是权威副本，仓库副本只用于灾难回取；
-每 5 分钟提交一次只会把 `git log` 刷满几乎相同的快照（实测每轮增量仅约 1.3 KB，省的不是空间而是噪音）。
-代价是仓库里的 `feed.xml` 最多落后 24 小时 —— **判断线上是否最新一律看 Pages，不要拿仓库里的文件当证据**。
+**当前没有自动 git 备份**：`minute.yml` 里那套「每天按日期判断提交一次 `docs/feed.xml`」的逻辑
+随着该 workflow 的定时停用而不再执行（文件保留，手动 dispatch 仍会跑）；现行 `rss.yml` 权限是
+`contents: read`，只做构建与 Pages 部署，**没有 commit/push 步骤**。
+所以仓库里的 `docs/feed.xml` 是一份**静态兜底快照**，不会随每天抓取更新；线上权威副本是 Pages
+上那份 artifact。**判断线上是否最新一律看 Pages / 线上地址，不要拿仓库里的 `feed.xml` 当证据。**
+真要恢复 git 备份，需要同时给 `rss.yml` 加 `contents: write` 与 commit 步骤，并重新评估把高频
+发布刷进 `git log` 的噪音——不要以为现在还有人在每天提交。
 
 ## 故障排查
 

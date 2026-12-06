@@ -555,6 +555,22 @@ class TestFeedList(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def test_blank_line_breaks_fallback_grouping(self):
+        """空行和注释行一样，打断「主地址+备用地址」分组。"""
+        text = "# 甲源\nhttps://a/1.xml\n\nhttps://b/2.xml\n"
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False,
+                                         encoding="utf-8") as f:
+            f.write(text)
+            path = f.name
+        try:
+            got = B.read_feed_entries(path)
+        finally:
+            os.unlink(path)
+        self.assertEqual(len(got), 2)
+        self.assertEqual(got[0]["url"], "https://a/1.xml")
+        self.assertEqual(got[0]["fallbacks"], [])
+        self.assertEqual(got[1]["url"], "https://b/2.xml")
+
 
 class TestParseItems(unittest.TestCase):
     """解析层：RSS 2.0 与 Atom 都要能读，正文按「原文优先」取。"""

@@ -10,7 +10,7 @@ v1.7.20 能顶替 v1.7.2……门禁是质量门禁的门禁，它自己不能�
   * 全部在临时目录里造最小仓库，绝不读写真实仓库（`RC.ROOT` 指向 tmp）；
   * 不联网、不跑真生成器、不依赖当前版本号/用例数这些会漂移的数字；
   * 每条用例只断言「严重级 + 是否命中」，不断言整段文案（文案会改）；
-  * 跨文件契约那五项（版本 / workflow / timer 节拍 / 用例数 / 快照目录）住在
+  * 跨文件契约那七项（版本 / workflow / timer 节拍 / 用例数 / 快照目录 / AI 简报节拍 / 热点榜节拍）住在
     tools/gate_contracts.py，用 `GC` 引用；`RC` 是门禁本体。
 
 跑法：
@@ -29,7 +29,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 import review_check as RC      # noqa: E402  ← 被测：门禁本体
-import gate_contracts as GC    # noqa: E402  ← 被测：四项跨文件契约检查
+import gate_contracts as GC    # noqa: E402  ← 被测：跨文件契约检查（现七项）
 import check_secrets as CS     # noqa: E402  ← 被测：凭据规则
 import gen_minute_workflow as GW   # noqa: E402  ← 被测：工作流生成器
 import golden_snapshot as GS   # noqa: E402  ← 被测：行为基线
@@ -438,18 +438,18 @@ class TestCountSyncOnRealRepo(unittest.TestCase):
 
 
 class TestContractModule(Sandbox):
-    """契约模块本身：最先搬过去的四项检查确实住在那边，引用方向也只有一条。
+    """契约模块本身：搬过去的检查确实住在那边，引用方向也只有一条。
 
     这几条守的是「搬家」这件事本身：函数挪走但 review_check 里还留一份旧实现的话，
     门禁会跑两份（或者干脆跑的是没人测的那份），而 gate_contracts 里那份永远绿。
-    1.19.0 新增的快照目录检查是第五条，由 TestJournalSnapshotDir 单独覆盖。
+    这里列的是其中六项；快照目录检查由 TestJournalSnapshotDir 单独覆盖。
     """
 
     CHECKS = ("check_test_count_sync", "check_version_sync",
               "check_workflow_sync", "check_rotate_timer_sync",
               "check_ai_brief_timer", "check_hot_topics_timer")
 
-    def test_four_checks_live_in_gate_contracts(self):
+    def test_checks_live_in_gate_contracts(self):
         for name in self.CHECKS:
             self.assertTrue(callable(getattr(GC, name, None)),
                             "%s 不在 gate_contracts 里" % name)
@@ -605,7 +605,7 @@ class TestRotateTimerSync(Sandbox):
 
 
 class TestAiBriefTimerSync(Sandbox):
-    """1.27.0 的节拍契约：独立新增的 AI 简报 timer 每 4 小时整点、不补跑。"""""
+    """1.27.0 的节拍契约：独立新增的 AI 简报 timer 每 4 小时整点、不补跑。"""
 
     GOOD = "[Timer]\nOnCalendar=*-*-* 00,04,08,12,16,20:00:00\nPersistent=false\n"
 

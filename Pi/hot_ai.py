@@ -90,11 +90,13 @@ def _primary(prompt: str) -> str:
 
 
 def _backup(prompt: str, key: str) -> str:
-    """备路：仅 key 非空时调用；显式关掉思考模式，免得 token 全烧在推理上。"""
+    """备路：仅 key 非空时调用；与 ai_summary / m_filter 的智谱口径保持一致。
+    显式关思考模式（免得 token 全烧在推理上）+ stream=False（要求是完整 JSON，
+    流式返回会让 call_text_openai 的一次性 json 解析失败，白降级到关键词榜）。"""
     return AS.call_text_openai(
         AS.ZHIPU_ENDPOINT, key, AS.ZHIPU_MODEL, RADAR_SYSTEM, prompt,
         max_tokens=AS._ZHIPU_MAX_TOKENS,
-        extra_body={"thinking": {"type": "disabled"}})
+        extra_body={"thinking": {"type": "disabled"}, "stream": False})
 
 
 def call_radar_ai(numbered_samples: Sequence[Tuple[int, str]],

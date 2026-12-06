@@ -62,11 +62,14 @@ Kindle: wget → eips -g / fbink -g
 要点：
 
 - **公网那一跳不由本项目负责**：8081 是 `Pi/` 的静态服务，Tunnel 的规则写在
-  [`../Pi/TUNNEL.md`](../Pi/TUNNEL.md) 里。本目录只负责产出 `/home/user/kindle/` 下的文件。
+  [`../Pi/TUNNEL.md`](../Pi/TUNNEL.md) 里。本目录的运行产物在 `/dev/shm/rss-hub/kindle/`
+  （tmpfs，由 `kindle-screen.service` 的 `ExecStartPre` 建目录）；`/home/user/kindle/`
+  只是早期本地目录的说法，现行单元不往那里写。
 - 出图用 **systemd path 单元**而不是 timer：不按固定节拍空跑。监视的是 `feed.xml`
   的 `PathChanged`（不是 `PathModified`，因为写方用的是「tmp + `os.replace`」，被换掉的
-  inode 上不会产生 `IN_MODIFY`）。代价是：每轮构建都会原子替换一次 `feed.xml`，
-  于是每轮构建都会重画一次 —— 「内容没变」也照样重画，最多白天 288 次/天。
+  inode 上不会产生 `IN_MODIFY`）。而 `build_feed._write_if_changed()` 会在内容没变时
+  **不写** `feed.xml`（比较前摘掉 `<lastBuildDate>`），所以池子没换血的构建不会触发重画 ——
+  只有内容真变了才更新 PNG，SD 卡与 CPU 一起省下来（见 `kindle-screen.path` 顶部注释）。
 - 条目左侧那个时间是**东八区**：`pubDate` 先按 RFC 822 解析再换算过来。feed 里各源的
   时区是混的（`+0800` / `+0000` / `GMT` / `+0900` 都有，实测 UTC 那类约占四成），
   直接抄原串会出现 `04:45` 夹在一排 `12:45` 中间——那是格林威治时间，不是乱序。

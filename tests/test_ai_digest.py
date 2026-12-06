@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -43,8 +44,6 @@ def _write_feed(tmp):
 
 class TestLoadItems(unittest.TestCase):
     def test_load_items_basic(self):
-        with mock.patch.object(AD, "DEFAULT_FEED", "/nope"):
-            pass
         import tempfile
         d = tempfile.mkdtemp()
         p = _write_feed(d)
@@ -309,6 +308,30 @@ class TestPoolSignature(unittest.TestCase):
         mutated = list(items) + [{"title": "新增条目", "link": "http://x/new",
                                   "date_raw": "Fri, 06 Nov 2026 00:00:00 +0800"}]
         self.assertNotEqual(sig0, AD._pool_signature(mutated))
+
+
+class TestLoadAccum(unittest.TestCase):
+    """当日滚动池损坏时绝不把非 dict 元素漏给下游。"""
+
+    def test_non_dict_items_are_filtered_out(self):
+        import json
+        today = time.strftime("%Y-%m-%d", time.localtime())
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False,
+                                         encoding="utf-8") as f:
+            json.dump({"date": today, "items": [
+                {"title": "好条目", "link": "http://a/1"},
+                "一段脏字符串", 42, None,
+                {"title": "另一条", "link": "http://a/2"},
+            ]}, f)
+            path = f.name
+        try:
+            rows = AD._load_accum(path)
+        finally:
+            os.unlink(path)
+        self.assertEqual([r["title"] for r in rows], ["好条目", "另一条"])
+        # 下游 _merge_accum 直接 it.get，混进非 dict 会 AttributeError
+        merged = AD._merge_accum(rows, [], 0)
+        self.assertEqual(len(merged), 2)
 
 
 class TestBudgetItems(unittest.TestCase):

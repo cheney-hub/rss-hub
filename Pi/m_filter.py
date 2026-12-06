@@ -142,5 +142,8 @@ def classify(text, channels=None):
         try:
             return _parse(raw, channel)
         except BadOutput:
+            # 网络错/超时才切下一路；「拿到了回复但解析不出合法 verdict」直接判 OTHER。
+            # 不能 fall through：否则注入文本骗过第二路就可能被判 ok 放行。见
+            # tests/test_m_landing_security.py::test_echoed_injection_is_rejected。
             return Verdict("reject", "OTHER", channel.model, channel.name)
     return Verdict("reject", "AI_UNAVAILABLE")

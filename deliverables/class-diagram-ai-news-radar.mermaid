@@ -1,3 +1,7 @@
+%% 实现状态（2026-12-06）：本图是 v1.26.0 时期的设计快照。
+%% 实际落地用 hot_topics.py / hot_core.py / hot_ai.py / hot_render.py，
+%% 聚类默认 AI_RADAR_MODE=ai（非 keyword），节拍每小时 :02（非每 4 小时）。
+%% 现行行为以 Pi/ 代码为准。
 classDiagram
     class RadarConfig {
         +FEED_XML: str

@@ -1,5 +1,11 @@
 # PRD · MoreAIX「AI 新闻雷达」增量功能
 
+> **实现状态（2026-12-06 补注）**：本文是当时的需求快照，落地时方案有调整——
+> 热点榜最终是 `Pi/services/hot-topics.timer`（**每小时 :02**，不是文中的 00/04/…/20 每 4 小时），
+> 聚类默认用 AI（`AI_RADAR_MODE=ai`，不是 keyword 基础版）；文中的 `ai-radar.timer` /
+> `radar_*.py` 命名未采用，实际脚本是 `hot_core.py` / `hot_ai.py` / `hot_render.py` / `hot_topics.py`。
+> 现行行为以 `Pi/` 代码与 `OPERATIONS.md` 为准，本文保留原方案供追溯，不要照它改代码。
+
 | 项 | 内容 |
 |---|---|
 | 文档类型 | 简单 PRD（增量需求，不含竞品分析） |

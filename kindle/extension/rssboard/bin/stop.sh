@@ -6,8 +6,10 @@
 # 耗电（2026-11-01 发现）。这里用 0 还原，和 board.sh 那边一一对应。
 . /mnt/us/extensions/rssboard/bin/common.sh
 
-if [ -f "$LOCK" ]; then
-    PID=$(cat "$LOCK" 2>/dev/null)
+# 只杀「确实是本循环」的 PID：锁文件跨重启残留、PID 又被别的进程复用时，
+# 直接 kill 文件里的数字会误杀无关进程。loop_pid 会查 /proc/$pid/cmdline。
+PID=$(loop_pid)
+if [ -n "$PID" ]; then
     kill "$PID" 2>/dev/null
 fi
 rm -f "$LOCK"

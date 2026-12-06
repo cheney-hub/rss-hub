@@ -12,7 +12,9 @@ Environment=PYTHONDONTWRITEBYTECODE=1
 EnvironmentFile=-/home/user/site/m-landing.env
 StateDirectory=m-landing
 StateDirectoryMode=0700
-ExecStart=/usr/bin/python3 /home/user/pi-pipeline/m_backup.py --snapshot
+# oneshot 多条 ExecStart：前一条失败不该挡住后一条。快照写 SD 失败（卡满/只读）
+# 时邮件重试仍要照常跑，所以首条加 `-`；末条不加，让真实失败如实反映到 Result。
+ExecStart=-/usr/bin/python3 /home/user/pi-pipeline/m_backup.py --snapshot
 ExecStart=/usr/bin/python3 /home/user/pi-pipeline/m_backup.py --retry-mail
 NoNewPrivileges=yes
 PrivateTmp=yes

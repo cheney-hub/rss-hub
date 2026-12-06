@@ -93,7 +93,7 @@ class ParseItemsTest(unittest.TestCase):
         title, desc, hhmm, source, link = items[0]
         self.assertEqual(title, "标题甲")
         self.assertEqual(desc, "第1条的摘要")
-        self.assertEqual(hhmm, "01:47")           # 从 pubDate 原串抓 HH:MM
+        self.assertEqual(hhmm, "01:47")           # pubDate 归一到东八区的 HH:MM
         self.assertEqual(source, "源1")
         self.assertEqual(link, _u("a"))
 

@@ -195,12 +195,11 @@ def read_feed_entries(path=None, skipped=None):
     调用方可以据此提示——以前这类行是静默丢掉的，写错一个字母要排查很久。
     """
     path = path or FEEDS_FILE
-    entries, pending = [], ""
-    prev_was_url = False  # 上一行是不是地址行：只有紧邻地址行才算「同一源的备用地址」
+    entries, pending, prev_was_url = [], "", False  # prev_was_url：紧邻地址行才算同一源备用
     # 清单是**手工维护**的文件：被记事本存成 GBK、被误删、路径写错都可能发生。
-    # 这里不 try 的话异常会一路穿出 main()，表现为 traceback + CI 红，
-    # 而排障的人会当成代码 bug 去查——它其实是配置问题。坏字节用 replace 退化成
-    # 几个乱码源名（这一轮少抓几个源），也好过整轮构建死掉、feed 停在上一版。
+    # 这里不 try 的话异常会一路穿出 main()，traceback + CI 红会让排障的人当成代码
+    # bug——它其实是配置问题。坏字节用 replace 退化成几个乱码源名（少抓几个源），
+    # 也好过整轮构建死掉。
     try:
         f = open(path, "r", encoding="utf-8", errors="replace")
     except OSError as exc:
@@ -210,6 +209,7 @@ def read_feed_entries(path=None, skipped=None):
         for lineno, line in enumerate(f, 1):
             raw = line.strip()
             if not raw:
+                prev_was_url = False
                 continue
             if raw.startswith("#"):
                 txt = raw.lstrip("#").strip()

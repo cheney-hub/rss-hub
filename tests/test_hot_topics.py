@@ -592,7 +592,8 @@ class TestRouting(unittest.TestCase):
         args, kwargs = call.call_args
         self.assertEqual(args[1], "fake-key")
         self.assertEqual(args[2], AS.ZHIPU_MODEL)
-        self.assertEqual(kwargs["extra_body"], {"thinking": {"type": "disabled"}})
+        self.assertEqual(kwargs["extra_body"],
+                         {"thinking": {"type": "disabled"}, "stream": False})
         self.assertEqual(groups[0]["indices"], [1])
 
     def test_both_routes_fail_degrades(self):

@@ -721,7 +721,9 @@ def _load_accum(path):
     if not isinstance(data, dict) or data.get("date") != _today_local():
         return []
     items = data.get("items")
-    return items if isinstance(items, list) else []
+    # 只放 dict 条目过去：下游 _merge_accum 直接 it.get，混进字符串/数字会抛
+    # AttributeError 且 main 无兜底。文件损坏一律视为空/有效子集，绝不连累主链路。
+    return [it for it in items if isinstance(it, dict)] if isinstance(items, list) else []
 
 
 def _save_accum(path, items):
