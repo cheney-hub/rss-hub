@@ -8,7 +8,37 @@
 
 ## [Unreleased]
 
-> 以下是本次发版 `1.28.10`（2026-12-06）的内容。
+> 以下是本次发版 `1.29.0`（2026-12-06）的内容。
+
+## [1.29.0] - 2026-12-06
+
+### **新增** m.moreaix.com 英文介绍页与 AI 过滤意见墙
+
+- 新增独立主机 `m.moreaix.com`：静态英文页介绍 moreaix.com（`Pi/site-m/index.html`），
+  零外部资源、内联 CSS + ES5 JS，首屏不依赖 CDN/字体/图片。SEO 的 canonical / og:url /
+  JSON-LD / sitemap / robots 全部指向英文页自己的主机，不抢根域中文首页的规范化。
+- 新增意见收集表（`idea` 必填 5–500 字符、`email` 选填、隐藏蜜罐 `website`）。提交后
+  `POST /api/ideas` 统一返回 202，蜜罐命中静默丢弃；POST 限流 5 次/分/IP + 20 次/分全局；
+  body ≤2048 字节；不实现 `do_OPTIONS`，跨源预检直接 405。
+- 新增 AI 自动过滤（`Pi/m_filter.py`）：只调 `ai_summary.call_text_openai`，第一路
+  Pollinations Classic 匿名、第二路智谱 GLM；**不占用 Cloudflare 夜间日门闩**。随机 nonce
+  定界 + `<user_idea>` 视为不可信数据 + 严格整串 JSON 解析；超时/402/429/异常切下一路，
+  两路都失败记 `AI_UNAVAILABLE`。**任何 reject 都不公开、不发信**，绝不"AI 挂了先放行"。
+- 新增 `Pi/m_store.py` / `m_backup.py`：意见存 `/dev/shm/rss-hub/m-landing/`（tmpfs），
+  JSONL 原子追加，已确认条目上限 200、最新 5 条上屏；每日 00:10 快照 `ideas.jsonl` 与
+  `mail_retry.jsonl` 到 `/var/lib/m-landing/`（0600），开机回灌。除快照外零 SD 写，
+  突发断电最多丢最近 24 小时（RPO 明示）。
+- 新增 `Pi/m_mail.py`：Python 标准库 `smtplib.SMTP_SSL` 直连 Gmail 发到
+  `cheneywong@gmail.com`；主题仅 `[idea] <id>`，用户文本绝不进 header；失败写重试队列，
+  退避 1/5/15/30/60 分钟最多 5 次，第 5 次真正发出、超次记录清理。凭据只在 Pi 本地
+  `/home/user/site/m-landing.env`（600），源码仅 `os.environ.get`，不进仓库。
+- 新增 `m-landing.service`（127.0.0.1:8082，与 8081 的 `moreaix-site` 完全隔离）与
+  `m-landing-backup.service/.timer`；`Pi/deploy.sh` 上传清单同步，部署后自动
+  `try-restart m-landing.service`。
+- QA 复核发现并修复：邮件重试第 5 次卡死、deploy 后不重启、SEO 主机错误、falsy 蜜罐绕过、
+  AI 输出尾随文本绕过、快照漏重试队列、PID 进程多加载无关 env。
+- 测试 660 → 700：`test_m_landing.py` 25 例 + `test_m_landing_security.py` 15 例。
+  README 目录树与计数同步；OPERATIONS 参数表新增 3 个变量。
 
 ## [1.28.10] - 2026-12-06
 

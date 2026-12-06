@@ -4,7 +4,9 @@
 # 上传什么：
 #   serve.py / rotate_screen.py / journal_snapshot.py / ai_digest.py /
 #   ai_summary.py / ai_brief.py / accum_update.py /
-#   hot_topics.py / hot_core.py / hot_ai.py / hot_render.py → ${PI_USER}/pi-pipeline/
+#   hot_topics.py / hot_core.py / hot_ai.py / hot_render.py /
+#   m_store.py / m_filter.py / m_mail.py / m_backup.py / m_landing.py
+#                                                          → ${PI_USER}/pi-pipeline/
 #   build_feed.py / render.py / rotate.py / version.py / feeds_sync.py /
 #   arrival.py / title_translate.py                   → ${HUB_ROOT}（根目录的引擎）
 #   services/*.service / *.timer                      → /etc/systemd/system/（经 /tmp 中转）
@@ -48,6 +50,8 @@ HUB_ROOT="/home/${PI_USER}/rss-hub"
 FEED_ROOT="${HUB_ROOT}/docs"
 # 主页产物目录（moreaix-site.service 的 --root，也是公网根域指向的地方）
 SITE_DIR="/home/${PI_USER}/site"
+# 英文落地页源文件目录（m-landing.service 把它拷进 tmpfs 后从内存出）
+SITE_M_DIR="/home/${PI_USER}/site-m"
 
 SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10)
 SSH=(ssh "${SSH_OPTS[@]}" "${PI_USER}@${PI_HOST}")
@@ -70,13 +74,14 @@ rss-rotate.service rss-rotate.timer moreaix-site.service \
 journal-snapshot.service journal-snapshot.timer \
 ai-digest.service ai-digest.timer \
 ai-brief.service ai-brief.timer \
-hot-topics.service hot-topics.timer"
+hot-topics.service hot-topics.timer \
+m-landing.service m-landing-backup.service m-landing-backup.timer"
 # 只有带 [Install] 的才能 enable：五个 oneshot（rss-build / rss-rotate /
 # journal-snapshot / ai-digest / hot-topics）都由 timer 触发，enable 它们会报
-# 「no installation config」。ai-brief.service 同理不带 [Install]。
+# 「no installation config」。ai-brief.service 与 m-landing-backup.service 同理不带 [Install]。
 ENABLE_UNITS="rss-build.timer rss-rotate.timer \
 moreaix-site.service journal-snapshot.timer ai-digest.timer ai-brief.timer \
-hot-topics.timer"
+hot-topics.timer m-landing.service m-landing-backup.timer"
 
 echo "==> 目标 ${PI_USER}@${PI_HOST}"
 # ${SITE_DIR} 一定要一起建：moreaix-site.service 的 WorkingDirectory 与
@@ -84,7 +89,7 @@ echo "==> 目标 ${PI_USER}@${PI_HOST}"
 # 而 Restart=always 会让它每 5 秒重启一次 —— 连带 --alias /rss 与 /kindle
 # 两个别名一起挂掉（公网出口全断），systemctl status 看上去却只是「不停重启」。
 # 现在这台机器上的目录是当初手工建的，脚本里没有这一步就是换机部署时的坑。
-"${SSH[@]}" "python3 -V && mkdir -p '${REMOTE_DIR}' '${FEED_ROOT}' '${SITE_DIR}' && echo paths-ok"
+"${SSH[@]}" "python3 -V && mkdir -p '${REMOTE_DIR}' '${FEED_ROOT}' '${SITE_DIR}' '${SITE_M_DIR}' && echo paths-ok"
 
 echo "==> 上传引擎代码（根目录那几个文件）"
 for f in build_feed.py render.py rotate.py version.py feeds_sync.py arrival.py title_translate.py; do
@@ -98,7 +103,7 @@ echo "==> 上传脚本"
 # hot_ai.py / hot_render.py 一起上传，漏传会让对应 service 启动即 ModuleNotFoundError。
 # Kindle 那两个渲染器虽然也落在同一个远程目录，但归 kindle/deploy.sh 传 ——
 # 两套 pipeline 各管一半，不会互相覆盖。
-for f in serve.py rotate_screen.py journal_snapshot.py ai_digest.py ai_summary.py ai_brief.py accum_update.py hot_topics.py hot_core.py hot_ai.py hot_render.py; do
+for f in serve.py rotate_screen.py journal_snapshot.py ai_digest.py ai_summary.py ai_brief.py accum_update.py hot_topics.py hot_core.py hot_ai.py hot_render.py m_store.py m_filter.py m_mail.py m_backup.py m_landing.py; do
     "${SCP[@]}" "${HERE}/${f}" "${PI_USER}@${PI_HOST}:${REMOTE_DIR}/${f}"
 done
 
@@ -108,6 +113,14 @@ echo "==> 上传主页静态文件（site/ → ${SITE_DIR}）"
 for f in "${HERE}"/site/*; do
     [ -f "$f" ] || continue
     "${SCP[@]}" "$f" "${PI_USER}@${PI_HOST}:${SITE_DIR}/$(basename "$f")"
+done
+
+echo "==> 上传英文落地页静态文件（site-m/ → ${SITE_M_DIR}）"
+# m-landing.service 的 ExecStartPre 把这三项拷进 tmpfs；漏传会让 8082 首页 404。
+# m-landing.env 不在这里上传：Gmail 应用口令必须手工放到 Pi 上（权限 600）。
+for f in "${HERE}"/site-m/*; do
+    [ -f "$f" ] || continue
+    "${SCP[@]}" "$f" "${PI_USER}@${PI_HOST}:${SITE_M_DIR}/$(basename "$f")"
 done
 
 echo "==> 上传 /rss 静态页（内存盘冷启动的源文件）"
@@ -128,11 +141,12 @@ sudo systemctl daemon-reload"
 echo "==> 启用并重启"
 "${SSH[@]}" "sudo systemctl enable --now ${ENABLE_UNITS}"
 "${SSH[@]}" "sudo systemctl try-restart moreaix-site.service || true"
+"${SSH[@]}" "sudo systemctl try-restart m-landing.service || true"
 
 echo "==> 状态"
 "${SSH[@]}" "systemctl is-active moreaix-site.service \
 rss-build.timer rss-rotate.timer journal-snapshot.timer ai-digest.timer ai-brief.timer \
-hot-topics.timer || true"
+hot-topics.timer m-landing.service m-landing-backup.timer || true"
 
 echo "==> 本机自检（docs/ 里还没 feed.xml 时 404 属正常）"
 "${SSH[@]}" 'curl -s -o /dev/null -w "127.0.0.1:8081/rss/feed.xml -> %{http_code}\n" \

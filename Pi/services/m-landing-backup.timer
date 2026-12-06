@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily snapshot and mail retry for m.moreaix.com
+
+[Timer]
+OnCalendar=*-*-* 00:10:00
+Persistent=true
+Unit=m-landing-backup.service
+
+[Install]
+WantedBy=timers.target

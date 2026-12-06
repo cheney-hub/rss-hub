@@ -1,0 +1,36 @@
+[Unit]
+Description=m.moreaix.com daily idea snapshot and mail retry
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=user
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+# 允许缺文件：没配口令时快照照常跑，邮件重试只是安静地重新排队。
+EnvironmentFile=-/home/user/site/m-landing.env
+StateDirectory=m-landing
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 /home/user/pi-pipeline/m_backup.py --snapshot
+ExecStart=/usr/bin/python3 /home/user/pi-pipeline/m_backup.py --retry-mail
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=full
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077

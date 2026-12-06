@@ -1,6 +1,6 @@
 # 运维手册
 
-当前版本 **v1.28.10**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
+当前版本 **v1.29.0**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
 
 ## 日常操作
 
@@ -118,6 +118,9 @@ python3 tools/gen_minute_workflow.py 13
 | `AI_RADAR_HEAT_HALF_LIFE_HOURS` | `12` | **热点榜**：热度半衰期小时数。`age` 钳在 0..窗口小时数，`heat = 篇数 × 来源数 × 0.5^(age/12)`，由本地确定性计算，绝不交给 AI |
 | `TITLE_CACHE` | `/dev/shm/rss-hub/title-translations.json` | 英文标题机器译文的缓存路径（tmpfs，不写 SD）。按标题 sha1 存 `{"zh":译文,"by":通道}`，同一条只翻一次；旧版纯字符串 value 仍可读（无通道名，**网页版**标注回退「机器译文」；设备版固定「译：」）。Google（translate-pa）主、MyMemory 兜底都免 key。文件坏/不可写都当空，不影响构建。改路径要同步 `title_translate._cache_path()` 的默认值（门禁核对） |
 | `KINDLE_AI_BRIEF_URL` | `https://moreaix.com/rss/ai-brief.html` | **Kindle 网页看板页脚的「AI 摘要」入口**：必须写完整绝对地址——看板挂在 `/kindle` 前缀下，相对路径会落到 `/kindle/rss/` 而不存在。换域名时改这里（`kindle_page.AI_BRIEF_URL` 的 env 默认值），不用改代码 |
+| `GMAIL_USER` | 空（由 `m-landing.env` 注入） | **只有树莓派 / m.moreaix.com 意见系统**：发信用的完整 Gmail 地址。写在 `/home/user/site/m-landing.env`（600，不进仓库），由 `m-landing.service` 的 `EnvironmentFile` 加载；代码里只 `os.environ.get`，绝不落地源码或日志 |
+| `GMAIL_APP_PASSWORD` | 空（由 `m-landing.env` 注入） | **只有树莓派 / m.moreaix.com 意见系统**：Gmail 两步验证下生成的 16 位应用专用密码，不是账号登录密码。同在 `m-landing.env`（600，不进仓库）。缺这个变量服务 fail-fast 不启动；日志只记发信 id / 状态 / 异常类名，不记密码或正文 |
+| `IDEA_MAIL_TO` | `cheneywong@gmail.com` | **只有树莓派 / m.moreaix.com 意见系统**：意见通知收件人。改收件地址只改这里，不用改代码；默认值必须与 `m_mail.py` 的 `os.environ.get` 一致（门禁核对） |
 
 
 设备版还自动做了五件事，不用配：标题转纯文本（emoji / 箭头 / 零宽字符全摘掉）、
@@ -475,6 +478,44 @@ SD 卡仍有极低频的非 journald 写入：`btmp` / `wtmp`（登录记录，�
 | 手动 / 外部触发工作流 | 仓库 Secret（`GH_PAT`）或本地环境变量 | 需要 `workflow` 权限 |
 
 轮换：GitHub → Settings → Developer settings → Personal access tokens → 吊销旧的、生成新的 → 更新 Secret。
+
+## m.moreaix.com 英文页与意见系统（1.29.0）
+
+独立主机 `m.moreaix.com` 用一条新的 Tunnel Public Hostname 指向 Pi 的 `127.0.0.1:8082`，
+与根域 8081 的 `moreaix-site.service` 完全隔离；**不要**复用 8081，它的 POST 被测试锁定为 405。
+
+首次上线需要在 Cloudflare 控制台手工做两步（仓库里没有 CF token，不能代操作）：
+
+1. Zero Trust → Networks → Tunnels → 已有的 `rss-pi` → Public Hostname → Add a public hostname：
+   Subdomain `m`、Domain `moreaix.com`、**Path 留空**、Service `HTTP` / `localhost:8082`。
+2. 若 DNS → Records 没自动生成，补一条 `CNAME m → <tunnel-id>.cfargotunnel.com`，
+   Proxy status 必须 **Proxied（橙云）**，否则 Tunnel 与证书都不生效。
+
+Pi 本地凭据需要手工建一次（不进仓库）：
+
+```sh
+sudo install -m 600 /dev/null /home/user/site/m-landing.env
+sudo sh -c 'printf "GMAIL_USER=%s\nGMAIL_APP_PASSWORD=%s\n" \
+  "你的完整 Gmail 地址" "16 位应用专用密码" > /home/user/site/m-landing.env'
+```
+
+服务与数据：`m-landing.service`（常驻 8082）、`m-landing-backup.service/.timer`（每日 00:10
+快照 + 邮件重试）。意见主存 `/dev/shm/rss-hub/m-landing/`（tmpfs），SD 副本
+`/var/lib/m-landing/` 由 `StateDirectory=m-landing` 建（0700）。**突发断电最多丢最近 24 小时
+意见**，这是低写盘策略的明确代价；不要把快照改成每次提交都写。
+
+过滤语义：只有 AI 判定 `verdict=ok` 才写 `ideas.jsonl` 并进邮件；两路模型全挂记
+`AI_UNAVAILABLE`，**不公开、不发信**，绝不先放行。邮件主题只有 `[idea] <id>`，正文才含
+意见全文；日志只记 id / 状态 / 异常类名，不记正文或密码。
+
+验收命令：
+
+```sh
+curl -sI https://m.moreaix.com/          # 200 / text/html
+curl -s https://m.moreaix.com/api/ideas  # {"code":0,"data":{"count":...}}
+journalctl -u m-landing -n 50 --no-pager
+stat /var/lib/m-landing/ideas.jsonl      # mtime 只在每日快照 / 开机回灌时变化
+```
 
 ## 监控
 
