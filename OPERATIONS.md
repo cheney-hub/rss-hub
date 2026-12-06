@@ -1,6 +1,6 @@
 # 运维手册
 
-当前版本 **v1.29.3**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
+当前版本 **v1.29.4**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
 
 ## 日常操作
 
@@ -479,7 +479,7 @@ SD 卡仍有极低频的非 journald 写入：`btmp` / `wtmp`（登录记录，�
 
 轮换：GitHub → Settings → Developer settings → Personal access tokens → 吊销旧的、生成新的 → 更新 Secret。
 
-## m.moreaix.com 英文页与意见系统（1.29.3）
+## m.moreaix.com 英文页与意见系统（1.29.4）
 
 独立主机 `m.moreaix.com` 用一条新的 Tunnel Public Hostname 指向 Pi 的 `127.0.0.1:8082`，
 与根域 8081 的 `moreaix-site.service` 完全隔离；**不要**复用 8081，它的 POST 被测试锁定为 405。
@@ -493,23 +493,28 @@ SD 卡仍有极低频的非 journald 写入：`btmp` / `wtmp`（登录记录，�
 
 邮件投递（2026-12-06 起）：用户选择不提供 Gmail 应用专用密码，改由 **WorkBuddy 内置邮箱
 （邮件协议）定时转发**，因此 `m-landing.service` **不再要求** `/home/user/site/m-landing.env`。
-该文件变成可选：若存在且含 `GMAIL_USER` / `GMAIL_APP_PASSWORD`，本机走 SMTP 直发；否则合格意见
-留在 approved 池等外部通道。转发链三步（由 WorkBuddy 定时任务执行，不在 Pi 上）：
+该文件变成可选：若存在且含 `GMAIL_USER` / `GMAIL_APP_PASSWORD`，本机走 SMTP 直发；否则意见
+留在队列等外部通道。
+
+**v1.29.4 起改为「收到即发、只发一封」**：表单一收到贴文就进 `pending.jsonl`，外部每小时
+任务先发通知，不再等审核通过：
 
 ```sh
-python3 /home/user/pi-pipeline/m_backup.py --outbox         # 打印未发意见 JSON（上限 10 条）
-python3 /home/user/pi-pipeline/m_backup.py --mark-sent ID…  # 发出后回写 mail_ts，避免重复
+python3 /home/user/pi-pipeline/m_backup.py --received        # 列出尚未发信的 pending（含 reject / AI_UNAVAILABLE）
+python3 /home/user/pi-pipeline/m_backup.py --mark-sent ID…   # 发出后回写 mail_ts，避免重复
 ```
 
-`--outbox` 只含未标记 `mail_ts` 的已批准意见字段 id/ts/text/mail/reason_code，不含 IP 或模型。
-每日额度 50 封（内置邮箱限制），正常意见量远低于此；额度耗尽或未发的条目下次继续取。
+`--received` 输出 id/ts/text/mail/verdict/reason_code，正文含完整贴文，`Status: received/<verdict>/<reason_code>`。
+用户已明确接受：未通过和垃圾意见也会进邮箱。`--mark-sent` 同时支持 pending 与 approved 的 id；
+后续审核只决定上墙，**不再发第二封**。`--outbox` 保留作历史兼容，只发已批准但尚无 `mail_ts`
+的旧条目。每日额度 50 封（内置邮箱限制），额度耗尽或未发的条目下次继续取。
 
 Pi 端过滤是 fail-closed：Pollinations 匿名通道常遇 402/503、智谱常遇 429，两路都失败时意见记为
 `AI_UNAVAILABLE` 留在 `pending.jsonl`，**不公开也不丢弃**。转发任务用另一条命令复核这些待定项：
 
 ```sh
 python3 /home/user/pi-pipeline/m_backup.py --review                 # 列出待复核意见
-python3 /home/user/pi-pipeline/m_backup.py --approve ID…            # 判定合格 → 公开并发信
+python3 /home/user/pi-pipeline/m_backup.py --approve ID…            # 判定合格 → 公开（不发信）
 python3 /home/user/pi-pipeline/m_backup.py --reject ID…             # 判定不合格 → 标记 REVIEWED 不公开
 ```
 

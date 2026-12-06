@@ -20,7 +20,22 @@
 - 测试隔离：`test_ai_digest.py` 两组 `main()` 用例改用临时滚动池，避免 Windows 本机
   共享 `/dev/shm` 残留让「指纹未变跳过 CF」误红；线上代码不变，用例数仍 706。
 
-> 以下已发布内容属于 `1.29.3`（2026-12-06）。
+> 以下为已发布版本，最新在上。
+
+## [1.29.4] - 2026-12-06
+
+### **修正** 意见邮件改为收到即发、只发一封
+
+- 用户确认新取舍：表单一收到贴文就发通知邮件，不再等审核通过；审核只决定上不上墙，
+  **不再发第二封**。未通过 / 垃圾意见也会进邮箱，这是明确接受的成本。
+- `m_backup.py`：新增 `--received`，列出所有尚缺 `mail_ts` 的 pending 意见
+  （字段 id/ts/text/mail/verdict/reason_code，含 reject 与 AI_UNAVAILABLE）；
+  `--mark-sent` 现在同时支持 pending 与 approved 的 id，回写后两处队列都不再重复发。
+- `m_store.py`：新增 `mark_notified()`，与 `mark_mailed()` 共用 `_stamp_mailed()` 原子写。
+- `--outbox` 保留作历史兼容，只发旧数据里已批准但尚无 `mail_ts` 的条目。
+- 外部转发任务的提示词同步：先 `--received` → 发信 → `--mark-sent`，再复核 / 点评；
+  邮件正文含完整贴文与 `Status: received/<verdict>/<reason_code>`。
+- 发版四件套 + `AI_PAGE_VERSION` / `PAGE_VERSION` 同步 1.29.4；用例数 706 → 707。
 
 ## [1.29.3] - 2026-12-06
 

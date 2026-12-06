@@ -198,11 +198,19 @@ class IdeaStore:
                     if r.get("id") != idea_id]
             _write_path(self.path(RETRY_FILE), rows, MAX_APPROVED)
 
-    def mark_mailed(self, idea_id, mail_ts):
-        """Record the successful mail timestamp on an approved idea."""
+    def _stamp_mailed(self, name, cap, idea_id, mail_ts):
+        """Stamp mail_ts on one record in the named queue."""
         with self._lock:
-            rows = self.load(APPROVED_FILE)
+            rows = self.load(name)
             for rec in rows:
                 if rec.get("id") == idea_id:
                     rec["mail_ts"] = mail_ts
-            _write_path(self.path(APPROVED_FILE), rows, MAX_APPROVED)
+            _write_path(self.path(name), rows, cap)
+
+    def mark_mailed(self, idea_id, mail_ts):
+        """Record the successful mail timestamp on an approved idea."""
+        self._stamp_mailed(APPROVED_FILE, MAX_APPROVED, idea_id, mail_ts)
+
+    def mark_notified(self, idea_id, mail_ts):
+        """Record that the receipt mail was sent for a pending idea."""
+        self._stamp_mailed(PENDING_FILE, MAX_PENDING, idea_id, mail_ts)

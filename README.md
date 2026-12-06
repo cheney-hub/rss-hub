@@ -1,6 +1,6 @@
 # rss-hub · RSS 聚合头条
 
-> 当前版本 **v1.29.3**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
+> 当前版本 **v1.29.4**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
 >
 > **专为 [Dot (Quote/0)](https://dot.mindreset.tech/docs/quote_0) 墨水屏设备开发**——
 > 一款基于 ESP32-C3 的 2.13 寸黑白墨水屏桌面设备。输出按它的真实显示链路做过专门适配：
@@ -113,7 +113,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── m_landing.py         #   8082 英文页 + 意见 API（独立服务，不复用 8081）
 │   ├── m_filter.py          #   意见过滤：Pollinations → 智谱，fail-closed
 │   ├── m_store.py           #   意见 JSONL 存储（tmpfs）、latest(5) 与点评回写
-│   ├── m_backup.py          #   快照 / 发信队列 / 复核 / AI 点评维护入口
+│   ├── m_backup.py          #   快照 / 收到即发队列 / outbox / 复核 / AI 点评维护入口
 │   ├── m_mail.py            #   可选 Gmail SMTP 直发；无凭据时走外部邮件协议转发
 │   ├── deploy.sh            #   只装本目录的脚本与单元，不碰 Kindle
 │   ├── services/            #   systemd 单元（抓取 / 轮播 / 静态服务 / m-landing）
@@ -145,7 +145,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── audit_source_dates.py   # 源时间戳体检：逐个源量它的发布时间能不能信
 │   ├── gate_contracts.py        # 跨文件契约：版本 / workflow 调参 / timer 节拍 / 用例数 ↔ 文档 / 快照目录
 │   └── sim_rotate.py            # 24 小时轮播仿真（新鲜度 / 覆盖率 / 名次 / 落后片数）
-├── tests/                   # 706 个用例，零依赖、不联网（数量由门禁核对，别手改）
+├── tests/                   # 707 个用例，零依赖、不联网（数量由门禁核对，别手改）
 │   ├── test_arrival.py      #   27 例：时间不可信的排序修正（失真源 + 无源时间 + 未来时间三类，谁算「首次见到」、记忆链不断、污染首见丢弃）
 │   ├── test_audit_source_dates.py # 14 例：源时间戳体检判据（共用时钟 / 逐条改时间 / 未来时间 / 时钟偏差容忍）
 │   ├── test_core.py         #   58 例：抓取与序列化的核心行为（清洗、去重、解析、轮播稳态、workflow 参数契约）
@@ -168,7 +168,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── test_pi_rotate_screen.py # 22 例：显示时间线（按需落盘、坏状态自愈、地址不写死、译文先于英文余文）
 │   ├── test_kindle_screen.py # 31 例：Kindle 排版（折行硬上限、只画一遍列表、PNG 原子替换、时间归一到东八区）
 │   ├── test_kindle_page.py   # 21 例：网页看板（伪协议过滤、HTML 转义、译文前置与截断、空池子不砸旧页、时间归一）
-│   ├── test_m_landing.py     # 31 例：m.moreaix.com 英文页与意见 API（输入边界、蜜罐、限流、AI fail-closed、存储 latest(5)、邮件重试、SEO、发信队列快照、outbox 转发队列、AI 不可用复核、AI 点评读写、手机适配）
+│   ├── test_m_landing.py     # 32 例：m.moreaix.com 英文页与意见 API（输入边界、蜜罐、限流、AI fail-closed、存储 latest(5)、邮件重试、SEO、发信队列快照、outbox 转发队列、收到即发队列、AI 不可用复核、AI 点评读写、手机适配）
 │   ├── test_m_landing_security.py # 15 例：意见系统安全反例（恶意 Host、405/404、body 边界、XSS textContent、注入回显、env 头注入、deploy/systemd 契约）
 │   └── golden.txt           #   行为基线（脚本生成，不手改）
 ├── CHANGELOG.md             # 版本历史与行为变更记录
@@ -463,7 +463,7 @@ key 只在 `/home/user/site/zhipu.env`（智谱）、`/home/user/site/pollinatio
 改动代码前后跑这三条，全绿再提交（完整标准见 [CODE_REVIEW.md](CODE_REVIEW.md)）：
 
 ```bash
-python3 -m unittest discover -s tests -v    # 单测：706 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检、热点榜、英文落地页意见系统）
+python3 -m unittest discover -s tests -v    # 单测：707 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检、热点榜、英文落地页意见系统）
 python3 tools/review_check.py               # 审查门禁：文件/函数超限、裸 except、生成物漂移、文档脱节、版本号
 python3 tools/check_secrets.py              # 凭据扫描
 ```

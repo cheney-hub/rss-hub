@@ -576,6 +576,32 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(rows[0]["id"], "tosend")
         self.assertTrue(rows[0]["mail_ts"])
 
+    def test_received_lists_every_unsent_post_once(self):
+        """--received emits all notified-on-receipt posts; --mark-sent suppresses them."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        store = m_store.IdeaStore(os.path.join(tmp.name, "data"))
+        useful = make_rec("recv-useful", verdict="ok", reason="OK")
+        junk = make_rec("recv-junk", verdict="reject", reason="NONSENSE")
+        for rec in (useful, junk):
+            store.add_pending(rec)
+        with mock.patch.object(m_backup, "IdeaStore", return_value=store), \
+                mock.patch("sys.stdout.write") as write:
+            self.assertEqual(m_backup.main(["--received"]), 0)
+        payload = json.loads(write.call_args[0][0])
+        self.assertEqual({r["id"] for r in payload}, {"recv-useful", "recv-junk"})
+        self.assertEqual(set(payload[0]), set(m_backup.RECEIVED_FIELDS))
+        with mock.patch.object(m_backup, "IdeaStore", return_value=store):
+            self.assertEqual(m_backup.main(["--mark-sent", "recv-useful"]), 0)
+        with mock.patch.object(m_backup, "IdeaStore", return_value=store), \
+                mock.patch("sys.stdout.write") as write:
+            self.assertEqual(m_backup.main(["--received"]), 0)
+        payload = json.loads(write.call_args[0][0])
+        self.assertEqual([r["id"] for r in payload], ["recv-junk"])
+        pending = {r["id"]: r for r in store.load(m_store.PENDING_FILE)}
+        self.assertTrue(pending["recv-useful"]["mail_ts"])
+        self.assertFalse(pending["recv-junk"]["mail_ts"])
+
 
 if __name__ == "__main__":
     unittest.main()

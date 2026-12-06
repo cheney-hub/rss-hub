@@ -9,7 +9,7 @@ degraded / degraded_reason。事件字段由 hot_core.make_event 产出，这里
 import json
 from typing import Any, Dict, List
 
-PAGE_VERSION = "1.29.3"
+PAGE_VERSION = "1.29.4"
 
 
 def build_payload(events: List[Dict[str, Any]], config: Dict[str, Any],

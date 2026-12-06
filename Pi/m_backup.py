@@ -5,6 +5,7 @@
 --snapshot copies tmpfs approved ideas plus the mail retry queue to SD.
 --retry-mail processes due Gmail notifications from the tmpfs retry queue.
 --outbox prints approved ideas still awaiting mail, for the external relay.
+--received prints every pending post still awaiting its one receipt mail.
 --mark-sent records that given idea ids have been forwarded.
 --review prints ideas the Pi moderator could not judge (AI_UNAVAILABLE).
 --approve / --reject resolve a reviewed idea using the external AI's verdict.
@@ -20,6 +21,7 @@ from m_store import (APPROVED_FILE, DEFAULT_ROOT, IdeaStore, PENDING_FILE,
 
 SNAPSHOT_PATH = "/var/lib/m-landing/ideas.jsonl"
 OUTBOX_FIELDS = ("id", "ts", "text", "mail", "reason_code")
+RECEIVED_FIELDS = ("id", "ts", "text", "mail", "verdict", "reason_code")
 REVIEW_FIELDS = ("id", "ts", "text", "mail")
 OUTBOX_LIMIT = 10
 REVIEW_LIMIT = 10
@@ -38,6 +40,12 @@ def _outbox(store):
     """Print approved ideas whose mail_ts is still empty."""
     rows = [r for r in store.load(APPROVED_FILE) if not r.get("mail_ts")]
     return _emit(rows, OUTBOX_FIELDS, OUTBOX_LIMIT)
+
+
+def _received(store):
+    """Print pending posts not yet notified, regardless of their verdict."""
+    rows = [r for r in store.load(PENDING_FILE) if not r.get("mail_ts")]
+    return _emit(rows, RECEIVED_FIELDS, OUTBOX_LIMIT)
 
 
 def _review(store):
@@ -65,6 +73,7 @@ def main(argv=None):
     parser.add_argument("--snapshot", action="store_true")
     parser.add_argument("--retry-mail", action="store_true")
     parser.add_argument("--outbox", action="store_true")
+    parser.add_argument("--received", action="store_true")
     parser.add_argument("--mark-sent", nargs="+", metavar="ID")
     parser.add_argument("--review", action="store_true")
     parser.add_argument("--approve", nargs="+", metavar="ID")
@@ -72,9 +81,9 @@ def main(argv=None):
     parser.add_argument("--need-comment", action="store_true")
     parser.add_argument("--comment", nargs=2, metavar=("ID", "TEXT"))
     args = parser.parse_args(argv)
-    chosen = (args.snapshot, args.retry_mail, args.outbox, bool(args.mark_sent),
-              args.review, bool(args.approve), bool(args.reject),
-              args.need_comment, bool(args.comment))
+    chosen = (args.snapshot, args.retry_mail, args.outbox, args.received,
+              bool(args.mark_sent), args.review, bool(args.approve),
+              bool(args.reject), args.need_comment, bool(args.comment))
     if sum(bool(x) for x in chosen) != 1:
         parser.error("choose exactly one action")
     store = IdeaStore(DEFAULT_ROOT)
@@ -85,6 +94,8 @@ def main(argv=None):
         print("mail retry delivered=%d" % Mailer(store).retry_pending())
     elif args.outbox:
         _outbox(store)
+    elif args.received:
+        _received(store)
     elif args.review:
         _review(store)
     elif args.approve:
@@ -97,12 +108,16 @@ def main(argv=None):
         store.set_comment(args.comment[0], args.comment[1])
         print("comment set id=%s" % args.comment[0])
     else:
-        valid = {r["id"] for r in store.load(APPROVED_FILE)}
+        approved = {r["id"] for r in store.load(APPROVED_FILE)}
+        pending = {r["id"] for r in store.load(PENDING_FILE)}
         done = 0
         now = utc_now()
         for idea_id in args.mark_sent:
-            if idea_id in valid:
+            if idea_id in approved:
                 store.mark_mailed(idea_id, now)
+                done += 1
+            elif idea_id in pending:
+                store.mark_notified(idea_id, now)
                 done += 1
         print("marked sent=%d" % done)
     return 0
