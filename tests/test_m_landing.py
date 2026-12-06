@@ -493,6 +493,28 @@ class BackupTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in payload], ["pending"])
         self.assertEqual(set(payload[0]), set(m_backup.OUTBOX_FIELDS))
 
+    def test_review_lists_unjudged_and_resolve_moves_them(self):
+        """--review shows AI_UNAVAILABLE ideas; --approve publishes, --reject hides."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        store = m_store.IdeaStore(os.path.join(tmp.name, "data"))
+        good = make_rec("rev-ok")
+        bad = make_rec("rev-bad")
+        for rec in (good, bad):
+            store.add_pending(rec)
+            store.resolve(rec["id"], "reject", "AI_UNAVAILABLE")
+        with mock.patch.object(m_backup, "IdeaStore", return_value=store), \
+                mock.patch("sys.stdout.write") as write:
+            self.assertEqual(m_backup.main(["--review"]), 0)
+        payload = json.loads(write.call_args[0][0])
+        self.assertEqual({r["id"] for r in payload}, {"rev-ok", "rev-bad"})
+        with mock.patch.object(m_backup, "IdeaStore", return_value=store):
+            self.assertEqual(m_backup.main(["--approve", "rev-ok"]), 0)
+            self.assertEqual(m_backup.main(["--reject", "rev-bad"]), 0)
+        self.assertEqual([r["id"] for r in store.latest(5)], ["rev-ok"])
+        pending = store.load(m_store.PENDING_FILE)
+        self.assertEqual(pending[0]["reason_code"], "REVIEWED")
+
     def test_mark_sent_updates_timestamp(self):
         """--mark-sent stamps mail_ts on the named approved idea only."""
         tmp = tempfile.TemporaryDirectory()

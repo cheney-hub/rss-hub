@@ -8,7 +8,18 @@
 
 ## [Unreleased]
 
-> 以下是本次发版 `1.29.1`（2026-12-06）的内容。
+> 以下是本次发版 `1.29.2`（2026-12-06）的内容。
+
+## [1.29.2] - 2026-12-06
+
+### **修复** AI 限流时意见静默丢失：新增待复核队列与外部 AI 复核
+
+- Pi 端两路过滤模型（Pollinations 匿名 402/503、智谱 429）在高峰期频繁限流，fail-closed 的
+  意见此前记为 `AI_UNAVAILABLE` 后既不公开也不发信，事实上被丢弃。
+- `m_backup.py`：新增 `--review`（列出 `AI_UNAVAILABLE` 待复核意见）、`--approve ID...` /
+  `--reject ID...`，让外部转发通道用它自己的 AI 复核后决定公开与发信。
+- 转发任务流程扩展为：拉取待复核 → AI 判定 → approve/reject → 拉 outbox → 发信 → mark-sent。
+- 用例数 702 → 703。
 
 ## [1.29.1] - 2026-12-06
 
@@ -21,11 +32,16 @@
   否则合格意见保留在 approved 池、等外部转发通道投递。`Mailer.configured()` 提供该判断。
 - `m_backup.py`：新增 `--outbox`（打印未发意见的 JSON，字段 id/ts/text/mail/reason_code，
   上限 10 条）与 `--mark-sent ID...`（回写 `mail_ts`），供定时转发任务读取与确认，避免重复发送。
+  另有 `--review`（列出 Pi 端两路模型都失败、`AI_UNAVAILABLE` 待复核的意见）、`--approve` /
+  `--reject`：Pi 上 Pollinations 匿名通道 402/503、智谱 429 是常态，fail-closed 的意见不会静默丢失，
+  交由外部转发通道用它自己的 AI 复核后再决定公开与发信。
 - `m-landing.service`：Gmail env 文件改为可选加载（前缀 `-`），缺失不再拖垮服务。
 - 邮件投递改走 WorkBuddy 内置邮箱（邮件协议）定时转发：`m.moreaix.com` 提交的合格意见先进
   approved 池，由定时任务用 `--outbox` 取出、发到 `cheneywong@gmail.com`、再用 `--mark-sent`
-  标记已发。用户无需在 Pi 上保存 Gmail 应用专用密码。
-- 测试：改写 fail-fast 用例，新增 outbox / --mark-sent / configured() 用例，用例数 700 → 702。
+  标记已发；`--review` 里的待复核项由转发任务的 AI 判定后用 `--approve` / `--reject` 归档。
+  用户无需在 Pi 上保存 Gmail 应用专用密码。
+- 测试：改写 fail-fast 用例，新增 outbox / --mark-sent / configured() / 复核队列用例，
+  用例数 700 → 703。
 
 ## [1.29.0] - 2026-12-06
 

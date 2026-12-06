@@ -6,54 +6,71 @@
 --retry-mail processes due Gmail notifications from the tmpfs retry queue.
 --outbox prints approved ideas still awaiting mail, for the external relay.
 --mark-sent records that given idea ids have been forwarded.
+--review prints ideas the Pi moderator could not judge (AI_UNAVAILABLE).
+--approve / --reject resolve a reviewed idea using the external AI's verdict.
 """
 import argparse
 import json
 import sys
 
 from m_mail import Mailer
-from m_store import APPROVED_FILE, DEFAULT_ROOT, IdeaStore, utc_now
+from m_store import (APPROVED_FILE, DEFAULT_ROOT, IdeaStore, PENDING_FILE,
+                     utc_now)
 
-# IdeaStore.snapshot() writes this file and a sibling mail_retry.jsonl.
 SNAPSHOT_PATH = "/var/lib/m-landing/ideas.jsonl"
 OUTBOX_FIELDS = ("id", "ts", "text", "mail", "reason_code")
+REVIEW_FIELDS = ("id", "ts", "text", "mail")
 OUTBOX_LIMIT = 10
+REVIEW_LIMIT = 10
+REVIEW_CODE = "AI_UNAVAILABLE"
 
 
-def _outbox(store, limit):
-    """Print approved ideas whose mail_ts is still empty, capped at `limit`."""
-    rows = [r for r in store.load(APPROVED_FILE) if not r.get("mail_ts")]
-    rows = list(reversed(rows))[:max(0, min(int(limit), OUTBOX_LIMIT))]
-    out = [{key: r.get(key, "") for key in OUTBOX_FIELDS} for r in rows]
+def _emit(rows, fields, limit):
+    """Print selected fields of `rows` as a JSON array (bounded)."""
+    out = [{key: r.get(key, "") for key in fields}
+           for r in list(reversed(rows))[:max(0, min(int(limit), OUTBOX_LIMIT))]]
     sys.stdout.write(json.dumps(out, ensure_ascii=False) + "\n")
     return len(out)
 
 
-def _mark_sent(store, ids):
-    """Stamp the given idea ids as mailed and report how many were found."""
-    valid = {r["id"] for r in store.load(APPROVED_FILE)}
+def _outbox(store):
+    """Print approved ideas whose mail_ts is still empty."""
+    rows = [r for r in store.load(APPROVED_FILE) if not r.get("mail_ts")]
+    return _emit(rows, OUTBOX_FIELDS, OUTBOX_LIMIT)
+
+
+def _review(store):
+    """Print ideas the Pi moderator left unjudged, awaiting external review."""
+    rows = [r for r in store.load(PENDING_FILE)
+            if r.get("reason_code") == REVIEW_CODE]
+    return _emit(rows, REVIEW_FIELDS, REVIEW_LIMIT)
+
+
+def _resolve(store, ids, verdict, reason):
+    """Resolve reviewed ideas; 'ok' publishes, 'reject' marks done without publishing."""
+    valid = {r["id"] for r in store.load(PENDING_FILE)
+             if r.get("reason_code") == REVIEW_CODE}
     done = 0
-    now = utc_now()
     for idea_id in ids:
         if idea_id in valid:
-            store.mark_mailed(idea_id, now)
+            store.resolve(idea_id, verdict, reason, "external", "ai-review")
             done += 1
     return done
 
 
 def main(argv=None):
-    """Run one maintenance action selected on the command line."""
+    """Run exactly one maintenance action selected on the command line."""
     parser = argparse.ArgumentParser(description="m-landing maintenance")
-    parser.add_argument("--snapshot", action="store_true",
-                        help="write the approved ideas snapshot to SD")
-    parser.add_argument("--retry-mail", action="store_true",
-                        help="retry due Gmail notifications")
-    parser.add_argument("--outbox", action="store_true",
-                        help="print approved ideas awaiting mail as JSON")
-    parser.add_argument("--mark-sent", nargs="+", metavar="ID",
-                        help="record these idea ids as forwarded")
+    parser.add_argument("--snapshot", action="store_true")
+    parser.add_argument("--retry-mail", action="store_true")
+    parser.add_argument("--outbox", action="store_true")
+    parser.add_argument("--mark-sent", nargs="+", metavar="ID")
+    parser.add_argument("--review", action="store_true")
+    parser.add_argument("--approve", nargs="+", metavar="ID")
+    parser.add_argument("--reject", nargs="+", metavar="ID")
     args = parser.parse_args(argv)
-    chosen = (args.snapshot, args.retry_mail, args.outbox, bool(args.mark_sent))
+    chosen = (args.snapshot, args.retry_mail, args.outbox, bool(args.mark_sent),
+              args.review, bool(args.approve), bool(args.reject))
     if sum(bool(x) for x in chosen) != 1:
         parser.error("choose exactly one action")
     store = IdeaStore(DEFAULT_ROOT)
@@ -63,9 +80,22 @@ def main(argv=None):
     elif args.retry_mail:
         print("mail retry delivered=%d" % Mailer(store).retry_pending())
     elif args.outbox:
-        _outbox(store, OUTBOX_LIMIT)
+        _outbox(store)
+    elif args.review:
+        _review(store)
+    elif args.approve:
+        print("approved=%d" % _resolve(store, args.approve, "ok", "OK"))
+    elif args.reject:
+        print("rejected=%d" % _resolve(store, args.reject, "reject", "REVIEWED"))
     else:
-        print("marked sent=%d" % _mark_sent(store, args.mark_sent))
+        valid = {r["id"] for r in store.load(APPROVED_FILE)}
+        done = 0
+        now = utc_now()
+        for idea_id in args.mark_sent:
+            if idea_id in valid:
+                store.mark_mailed(idea_id, now)
+                done += 1
+        print("marked sent=%d" % done)
     return 0
 
 
