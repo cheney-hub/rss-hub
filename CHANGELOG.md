@@ -8,7 +8,19 @@
 
 ## [Unreleased]
 
-> 以下是本次发版 `1.29.3`（2026-12-06）的内容。
+### **文档** 站点地图与 m-landing 文档同步（不改变行为）
+
+- README 站点地图条目数 9 → 10（含 Kindle），并说明根域与 `m.moreaix.com` 两份 sitemap
+  各管各的主机；补上意见页入口与 `Pi/m_*.py` / `Pi/site-m/` / m-landing 单元。
+- OPERATIONS 修正 `GMAIL_USER` / `GMAIL_APP_PASSWORD` 的旧表述（v1.29.1 起可选、不再
+  fail-fast），补上英文页 sitemap/robots 说明。
+- `Pi/README.md` 补 8082 与意见系统路径/快照、`site-m/`、部署清单；修正「只剩一个监听
+  端口」和 8082 删除史的过期货。`Pi/TUNNEL.md` 补 `m.moreaix.com` Public Hostname 与
+  502 排障；`Pi/deploy.sh` 的 env 注释对齐可选直发。
+- 测试隔离：`test_ai_digest.py` 两组 `main()` 用例改用临时滚动池，避免 Windows 本机
+  共享 `/dev/shm` 残留让「指纹未变跳过 CF」误红；线上代码不变，用例数仍 706。
+
+> 以下已发布内容属于 `1.29.3`（2026-12-06）。
 
 ## [1.29.3] - 2026-12-06
 

@@ -118,8 +118,8 @@ python3 tools/gen_minute_workflow.py 13
 | `AI_RADAR_HEAT_HALF_LIFE_HOURS` | `12` | **热点榜**：热度半衰期小时数。`age` 钳在 0..窗口小时数，`heat = 篇数 × 来源数 × 0.5^(age/12)`，由本地确定性计算，绝不交给 AI |
 | `TITLE_CACHE` | `/dev/shm/rss-hub/title-translations.json` | 英文标题机器译文的缓存路径（tmpfs，不写 SD）。按标题 sha1 存 `{"zh":译文,"by":通道}`，同一条只翻一次；旧版纯字符串 value 仍可读（无通道名，**网页版**标注回退「机器译文」；设备版固定「译：」）。Google（translate-pa）主、MyMemory 兜底都免 key。文件坏/不可写都当空，不影响构建。改路径要同步 `title_translate._cache_path()` 的默认值（门禁核对） |
 | `KINDLE_AI_BRIEF_URL` | `https://moreaix.com/rss/ai-brief.html` | **Kindle 网页看板页脚的「AI 摘要」入口**：必须写完整绝对地址——看板挂在 `/kindle` 前缀下，相对路径会落到 `/kindle/rss/` 而不存在。换域名时改这里（`kindle_page.AI_BRIEF_URL` 的 env 默认值），不用改代码 |
-| `GMAIL_USER` | 空（由 `m-landing.env` 注入） | **只有树莓派 / m.moreaix.com 意见系统**：发信用的完整 Gmail 地址。写在 `/home/user/site/m-landing.env`（600，不进仓库），由 `m-landing.service` 的 `EnvironmentFile` 加载；代码里只 `os.environ.get`，绝不落地源码或日志 |
-| `GMAIL_APP_PASSWORD` | 空（由 `m-landing.env` 注入） | **只有树莓派 / m.moreaix.com 意见系统**：Gmail 两步验证下生成的 16 位应用专用密码，不是账号登录密码。同在 `m-landing.env`（600，不进仓库）。缺这个变量服务 fail-fast 不启动；日志只记发信 id / 状态 / 异常类名，不记密码或正文 |
+| `GMAIL_USER` | 空（由 `m-landing.env` 可选注入） | **只有树莓派 / m.moreaix.com 意见系统的可选直发通道**：本机 SMTP 发信用的完整 Gmail 地址。写在 `/home/user/site/m-landing.env`（600，不进仓库），由 `m-landing.service` 的 `EnvironmentFile=-` 可选加载；代码里只 `os.environ.get`，绝不落地源码或日志。缺它不影响页面启动，意见走外部邮件协议转发 |
+| `GMAIL_APP_PASSWORD` | 空（由 `m-landing.env` 可选注入） | **只有树莓派 / m.moreaix.com 意见系统的可选直发通道**：Gmail 两步验证下生成的 16 位应用专用密码，不是账号登录密码。同在 `m-landing.env`（600，不进仓库）。v1.29.1 起**不再 fail-fast**：缺这个变量服务照常启动，只是不启用本机 SMTP；正常投递由外部转发任务完成。日志只记发信 id / 状态 / 异常类名，不记密码或正文 |
 | `IDEA_MAIL_TO` | `cheneywong@gmail.com` | **只有树莓派 / m.moreaix.com 意见系统**：意见通知收件人。改收件地址只改这里，不用改代码；默认值必须与 `m_mail.py` 的 `os.environ.get` 一致（门禁核对） |
 
 
@@ -524,6 +524,11 @@ python3 /home/user/pi-pipeline/m_backup.py --comment ID "一句短评"   # 写�
 ```
 
 点评由转发任务的 AI 生成（简短、中立、就事论事），页面用 `textContent` 渲染，不含 HTML。
+
+SEO 文件各管各的主机：英文页的 canonical / og:url / JSON-LD 指向 `https://m.moreaix.com/`，
+`Pi/site-m/sitemap.xml` 只收这一条，`Pi/site-m/robots.txt` 指向它。根域的
+`https://moreaix.com/sitemap.xml` 是另一份（**10 条**，含 Kindle），由 `docs/sitemap.xml`
+与 `Pi/site/sitemap.xml` 保持一致；两份 sitemap 不要合并或互相抄。
 
 英文页文案对齐主站 `moreaix.com` 的真实定位（**Applied AI, deployed**，不是 RSS 聚合器），
 并带小屏 `@media (max-width:600px)` 适配手机：输入框/按钮 16px 防 iOS 聚焦缩放、按钮全宽、

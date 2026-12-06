@@ -117,7 +117,8 @@ done
 
 echo "==> 上传英文落地页静态文件（site-m/ → ${SITE_M_DIR}）"
 # m-landing.service 的 ExecStartPre 把这三项拷进 tmpfs；漏传会让 8082 首页 404。
-# m-landing.env 不在这里上传：Gmail 应用口令必须手工放到 Pi 上（权限 600）。
+# m-landing.env 不在这里上传：它是可选的本机 SMTP 直发凭据（600）；不建也不影响页面启动，
+# 正常邮件由外部转发通道经邮件协议投递。
 for f in "${HERE}"/site-m/*; do
     [ -f "$f" ] || continue
     "${SCP[@]}" "$f" "${PI_USER}@${PI_HOST}:${SITE_M_DIR}/$(basename "$f")"

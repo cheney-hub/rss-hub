@@ -25,17 +25,25 @@
   与 `/kindle`（看板图）挂到同一台实例上。`/kindle` 的内容由 `kindle/` 那边产出，
   这里只负责把它发出去。
 - `rotate_screen.py` — 显示时间线：只读 `feed.xml`，每 5 分钟挑一条写 `feed-wrap.xml`。
+- `m_landing.py` — `m.moreaix.com` 的独立静态入口与意见 API（8082，只绑回环），**不复用** 8081；
+  配套 `m_filter.py`（fail-closed 过滤）、`m_store.py`（tmpfs JSONL + latest(5) + 点评回写）、
+  `m_mail.py`（可选 SMTP 直发）、`m_backup.py`（快照 / outbox / 复核 / AI 点评维护）。
 - `services/`
   - `rss-build.service` + `rss-build.timer` — Pi 本地构建（池子），白天 5 分钟一档 / 夜间整点
   - `rss-rotate.service` + `rss-rotate.timer` — 轮播（设备版），**全天每 5 分钟推进一条**
-  - `moreaix-site.service` — **唯一**的静态服务（端口 8081）：根域主页 + `/rss/*` + `/kindle/*`
+  - `moreaix-site.service` — 根域静态服务（端口 8081）：主页 + `/rss/*` + `/kindle/*`
+  - `m-landing.service` — 英文页 / 意见 API（端口 8082）；`m-landing-backup.service/.timer`
+    每日快照与邮件重试
 - `site/` — 根域主页 `index.html` + logo（`logo.svg` / `logo-lockup.svg`）
+- `site-m/` — 英文页 `index.html` + `robots.txt` + `sitemap.xml`；只服务 `m.moreaix.com`，
+  由 `m-landing.service` 拷进 tmpfs 后出，不与根域 sitemap 混用
 - `sshd-99-hardening.conf` — SSH 加固 drop-in（关密码、仅公钥）
 - `TUNNEL.md` — Cloudflare Tunnel 接入指引
-- `deploy.sh` — 部署脚本：上传本目录的五个 `.py`（`serve.py` / `rotate_screen.py` /
-  `journal_snapshot.py` / `ai_digest.py` / `accum_update.py`）、`services/*`，**以及根目录的引擎代码**
-  （含 `feeds_sync.py` / `arrival.py`）。`feeds.txt` 不在上传清单里 —— 它由引擎每轮构建前
-  自己去仓库拉（`FEEDS_SYNC_URL`，见 `services/rss-build.service`），不需要 `deploy.sh` 代劳。
+- `deploy.sh` — 部署脚本：上传本目录的脚本（含静态服务、AI 页、意见系统 `m_*.py`）、
+  `services/*` 与 `site-m/*`，**以及根目录的引擎代码**（含 `feeds_sync.py` / `arrival.py`）。
+  部署末尾会 `try-restart m-landing.service`；`m-landing.env` 不上传（可选，600）。
+  `feeds.txt` 不在上传清单里 —— 它由引擎每轮构建前自己去仓库拉（`FEEDS_SYNC_URL`，
+  见 `services/rss-build.service`），不需要 `deploy.sh` 代劳。
   **不管 Kindle**：那两个渲染器与 `kindle-screen.*` 单元归 `../kindle/deploy.sh` 管
 
 > **抓取时间线 ≠ 显示时间线**（这是本目录最容易搞错的一点）：
@@ -53,6 +61,10 @@
   `ai-accum.json` / `ai-digest.html` / kindle PNG / 三个静态页。磁盘上的 `/home/user/rss-hub/docs`
   与 `/home/user/kindle` 只是静态页源与冷备，排障时别去磁盘找运行产物。
 - 主页：`/home/user/site/`
+- 英文页源：`/home/user/site-m/`（`index.html` / `robots.txt` / `sitemap.xml`；
+  运行时副本在 `/dev/shm/rss-hub/m-landing/site/`）
+- 意见主存：`/dev/shm/rss-hub/m-landing/`（tmpfs，含 `pending.jsonl` / `ideas.jsonl` /
+  `mail_retry.jsonl`）；SD 快照 `/var/lib/m-landing/`（0700，每日 00:10）
 - 看板图输出：`/home/user/kindle/`（`rss-pw2.png` 等，由 `kindle/` 那边的渲染器写；
   对外地址 `https://moreaix.com/kindle/rss-pw2.png`，网页版 `https://moreaix.com/kindle/`。
   本目录只负责把它发出去，内容归 [../kindle/README.md](../kindle/README.md)）
@@ -67,9 +79,11 @@
 
 | 端口 | 绑定 | 用途 | 对外暴露 |
 |---|---|---|---|
-| 8081 | `127.0.0.1` | **唯一**的静态服务：主页 / `/rss` / `/kindle` 全由它出 | 经 Cloudflare Tunnel → `moreaix.com/` 一条规则全覆盖 |
+| 8081 | `127.0.0.1` | 根域静态服务：主页 / `/rss` / `/kindle` 全由它出 | 经 Cloudflare Tunnel → `moreaix.com/` 一条规则全覆盖 |
+| 8082 | `127.0.0.1` | `m-landing.service`：英文页 / 意见 API | 经 Cloudflare Tunnel → `m.moreaix.com/`（独立 Public Hostname） |
 
-整台 Pi 上**只有这一个监听端口，且只绑回环**；没有任何 `0.0.0.0` 上的服务。
+两个端口都**只绑回环**；没有任何 `0.0.0.0` 上的服务。`m.moreaix.com` 不要复用 8081：
+`moreaix-site.service` 的 POST 被测试锁定为 405，意见表单必须走 8082。
 
 **8080 去哪了**（2026-11-01 合并）：它原来是独立的 `rss-serve`，跑的是**同一个 `serve.py`**，
 只是 `--root` 指向 feed 目录。加一个 `--alias /rss=…` 之后 8081 一台就能同时出主页、feed 和
@@ -79,11 +93,10 @@
 - Tunnel 只剩**一条**根域规则，`/rss` 那条 path 规则没了 —— 顺序匹配、非锚定正则那两个坑
   从此不会再出现（它们都是 path 规则特有的毛病）
 
-**8082 为什么删了**（2026-11-01）：它当时的设计用途是让局域网里的 Kindle 就近取图、不绕
-Cloudflare。但 Pi 把 wlan0 的入站 TCP 全 DROP 了（22/53/139/445/8082 一律超时，手机与
-本机都试过），实测 24 小时内零外部访问 —— 这条路是废的。公网改由 8081 出图之后，它就只剩
-「一个绑在 `0.0.0.0` 上的端口」这点用处了，于是连单元文件一起删掉（不是停用）。
-真要恢复局域网取图，把 `serve.py --port 8082 --bind 0.0.0.0` 重新写成单元即可，代码现成。
+**8082 的去而复返**：2026-11-01 删掉的是「局域网 Kindle 就近取图」那个绑 `0.0.0.0` 的
+8082 —— wlan0 入站 TCP 全 DROP（22/53/139/445/8082 一律超时），实测零外部访问。
+2026-12-06 新增的 `m-landing.service` 又用了 8082，但只绑 `127.0.0.1`，用途是
+`m.moreaix.com` 英文页与意见 API，和旧的局域网取图不是一回事；别把旧设计搬回来。
 
 ## 关于 GitHub Actions
 

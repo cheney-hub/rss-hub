@@ -6,8 +6,10 @@
 import io
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -359,7 +361,25 @@ class TestBadEnvImport(unittest.TestCase):
         self.assertEqual(r.stdout.strip(), "0 30000")
 
 
-class TestMainFallback(unittest.TestCase):
+class _TempAccumMixin:
+    """每个 main() 用例独占当日滚动池，避免测试间串味。
+
+    真机默认滚动池在 /dev/shm 共享；测试里不隔离的话，前一条用例写过池子后，
+    「feed 未变应跳过 CF」那条会读到别人的条目、指纹不一致而误触发调用。
+    """
+
+    def setUp(self):
+        super().setUp()
+        self._accum_dir = tempfile.mkdtemp()
+        patcher = mock.patch.object(
+            AD, "DEFAULT_ACCUM_PATH",
+            os.path.join(self._accum_dir, "ai-accum.json"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(shutil.rmtree, self._accum_dir, True)
+
+
+class TestMainFallback(_TempAccumMixin, unittest.TestCase):
     def _run_main(self, tmp, prev_exists, call_side_effect, provider="openai"):
         feed = _write_feed(tmp)
         out = os.path.join(tmp, "ai-digest.html")
@@ -710,7 +730,7 @@ class TestParseResponseRawTolerance(unittest.TestCase):
         self.assertEqual(out[0]["title"], "甲事件")
 
 
-class TestMainDedupIntegration(unittest.TestCase):
+class TestMainDedupIntegration(_TempAccumMixin, unittest.TestCase):
     def test_main_folds_near_duplicates_before_ai(self):
         # 3 条喂入，其中两条语义近似 → 送 AI 的 prompt 只剩 2 条编号候选
         import tempfile

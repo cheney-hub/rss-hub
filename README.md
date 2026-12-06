@@ -36,12 +36,18 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 | 完整版（电脑 / 手机阅读器） | `https://cheney-hub.github.io/rss-hub/feed.xml` |
 | 说明页 | https://cheney-hub.github.io/rss-hub/ |
 | 屏幕效果预览 | https://cheney-hub.github.io/rss-hub/screen.html |
+| 英文介绍 / 意见墙 | https://m.moreaix.com/ |
 | 镜像 1（raw） | `https://raw.githubusercontent.com/cheney-hub/rss-hub/main/docs/feed.xml` |
 | 镜像 2（jsDelivr） | `https://cdn.jsdelivr.net/gh/cheney-hub/rss-hub@main/docs/feed.xml` |
 
 > 设备版**不在 GitHub 上**：仓库已不再生成 `docs/feed-wrap.xml`，旧地址
 > `cheney-hub.github.io/rss-hub/feed-wrap.xml` 会 404。设备版与轮播游标都在树莓派上，
 > 由 `Pi/rotate_screen.py` 每 5 分钟写一次（见 [Pi/README.md](Pi/README.md)）。
+
+站点地图有两份，各管各的主机：`https://moreaix.com/sitemap.xml` 收 **10 条**根域页面
+（含 `https://moreaix.com/kindle/`），源文件 `docs/sitemap.xml` 与 `Pi/site/sitemap.xml`
+保持一致；`https://m.moreaix.com/sitemap.xml` 只收英文页自己，源文件 `Pi/site-m/sitemap.xml`。
+两份 `robots.txt` 各指向自己主机的 sitemap，不要合并或互相抄。
 
 完整版粘进 FreshRSS / Feedly / Inoreader / NetNewsWire / 阅读 等任意阅读器即可。
 设备版填进 Dot App 的「循环内容」列表——**页首小字显示「RSS 头条 · 小屏」才说明用对了源**。
@@ -90,8 +96,8 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── subscribe.html       #   iPhone 订阅说明
 │   ├── hot-topics.html      #   近期热点榜（页脚带版本）
 │   ├── feed.xml             #   完整版（每天备份提交一次；Pages 上那份才是权威）
-│   ├── sitemap.xml          #   站点地图（与 Pi/site/sitemap.xml 的 9 条一致）
-│   └── robots.txt           #   指向 https://moreaix.com/sitemap.xml
+│   ├── sitemap.xml          #   站点地图（10 条，含 Kindle；与 Pi/site/sitemap.xml 逐字节一致）
+│   └── robots.txt           #   指向 https://moreaix.com/sitemap.xml（根域唯一权威）
 │                            #   ⚠ 设备版 feed-wrap.xml 与轮播游标 rotate.json 已不在本仓库：
 │                            #     它们由树莓派写到 /home/user/rss-hub/docs/ 并发布在 moreaix.com
 ├── Pi/                      # 树莓派部署（设备版 + 静态服务）。**与 kindle/ 是两个独立项目**，各自有 deploy.sh
@@ -104,9 +110,15 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── hot_ai.py            #   事件归并：两路文本通道 + 严格 JSON 解析，零按天门闩
 │   ├── hot_render.py        #   热点榜 payload 组装与 JSON 序列化
 │   ├── serve.py             #   静态服务：一份实例（8081）走 Tunnel，--alias 分流 / /rss /kindle
+│   ├── m_landing.py         #   8082 英文页 + 意见 API（独立服务，不复用 8081）
+│   ├── m_filter.py          #   意见过滤：Pollinations → 智谱，fail-closed
+│   ├── m_store.py           #   意见 JSONL 存储（tmpfs）、latest(5) 与点评回写
+│   ├── m_backup.py          #   快照 / 发信队列 / 复核 / AI 点评维护入口
+│   ├── m_mail.py            #   可选 Gmail SMTP 直发；无凭据时走外部邮件协议转发
 │   ├── deploy.sh            #   只装本目录的脚本与单元，不碰 Kindle
-│   ├── services/            #   systemd 单元（抓取 / 轮播 / 静态服务）
+│   ├── services/            #   systemd 单元（抓取 / 轮播 / 静态服务 / m-landing）
 │   ├── site/                #   主页产物（index.html + logo）
+│   ├── site-m/              #   m.moreaix.com 英文页 + robots + sitemap（零外部资源）
 │   ├── README.md            #   端口归属、两条时间线、部署与排障
 │   └── TUNNEL.md            #   Cloudflare Tunnel 接入指引
 ├── kindle/                  # Kindle 看板（**独立项目**：设备端跑在 Kindle 上，渲染端跑在树莓派上）

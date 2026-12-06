@@ -71,6 +71,9 @@
   不需要额外的 path 规则。这一点很重要——path 规则会带来两个实测过的坑（顺序匹配、
   非锚定正则），没有它就没有这些麻烦，细节见 6.2。
 - 顺带把 `www.moreaix.com` 也指到 `localhost:8081` 即可（同一条规则换个 hostname）。
+- `m.moreaix.com` 是**另一条** Public Hostname：Subdomain `m`、Domain `moreaix.com`、
+  Path 留空、Service `HTTP` / `localhost:8082`，由 `m-landing.service` 出英文页与意见 API。
+  不要指到 8081 —— 那边 POST 固定 405。细节见 [OPERATIONS.md](../OPERATIONS.md#mmoreaixcom-英文页与意见系统1293)。
 
 ## 第 3 步：在树莓派安装 cloudflared
 
@@ -285,7 +288,7 @@ BOARD_URL="https://moreaix.com/kindle/rss-pw2.png" sh board.sh  # 走公网
 | 现象 | 原因 / 处理 |
 |---|---|
 | 530 / 1033 | tunnel 没连上：`systemctl status cloudflared`，看 token 是否正确、Pi 出网是否正常 |
-| 502 | cloudflared 到了 Pi，但 `localhost:8081` 没人听：`systemctl status moreaix-site` |
+| 502 | cloudflared 到了 Pi，但后端没人听：`moreaix.com` 查 `localhost:8081` / `systemctl status moreaix-site`；`m.moreaix.com` 查 `localhost:8082` / `systemctl status m-landing`（v1.29.1 的 `m.moreaix.com` 502 就是 8082 服务没起来） |
 | 404 | serve.py 的 `--root` 指错了目录，或 `docs/` 里还没生成 feed.xml（等 rss-build.timer 跑一轮） |
 | `/kindle/*` 或 `/rss/*` 在 Pi 本地 200、公网 404 | 现在只有一条根域规则，正常不会再出现。若你**加过 path 规则**，看 6.2 的两个坑。定位：请求一个不存在的文件名，再看 `journalctl -u moreaix-site`（现在只有这一台静态服务） |
 | 配好了还是旧 404 | 边缘把 404 也缓存了（`.png` 默认 4 小时）。配完 Bypass cache 仍不生效就手动清一次：Caching → Configuration → Custom Purge，填那个 URL |
@@ -299,6 +302,7 @@ BOARD_URL="https://moreaix.com/kindle/rss-pw2.png" sh board.sh  # 走公网
   `/dev/shm/rss-hub/rotate.json`；`rss-build.service` 另写 `rotate-build.json`（tmpfs，
   它不参与轮播，两者节奏不同）。游标只在 Pi 上有一份真源，别去同步 GitHub 那份 ——
   两边窗口号会互相打架。
-- 端口 `8081` 可改，改了要同步改第 2 步的 `Service · URL` 和 `moreaix-site.service`。
+- 端口 `8081` / `8082` 都可改，改了要同步改第 2 步的 `Service · URL`（及 `m.moreaix.com`
+  那条）和对应的 `moreaix-site.service` / `m-landing.service`。
 - 时区：`rss-build.timer` 的日夜两条 `OnCalendar` 按系统时区解释，
   Pi 必须是 `Asia/Shanghai`（见 `README.md`「时区」一节）。
