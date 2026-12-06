@@ -49,7 +49,7 @@ def sample_once(entry, timeout=None):
     得出两套结论 —— 那种偏差最难发现，因为两边单独看都对。
     """
     try:
-        status, body, charset = B.http_get(entry["url"])
+        status, body, charset = B.http_get(entry["url"], timeout)
         xml = B.decode_body(body, charset) if body else ""
         items = B.parse_items(xml, entry["url"]) if xml else []
     except Exception as exc:                                  # noqa: BLE001
@@ -60,8 +60,12 @@ def sample_once(entry, timeout=None):
 
 def shared_stamp(sample):
     """同一批里是不是所有时间戳都一样（且条数够得上判断）。"""
-    stamps = {ts for _, ts in sample if ts}
-    return len(sample) >= arrival.MIN_ITEMS and len(stamps) == 1
+    stamps = [ts for _, ts in sample if ts]
+    # 与生产 arrival.clock_stamped_sources 同口径：按「有时间戳的条数」判门槛，
+    # 否则 [0, 0, 0, 123] 这种只有一条时间的批会被误报成共用时钟。
+    # 这里必须留着列表计数再看去重结果：换成 set 后「只有一种值」的 len==1
+    # 永远过不了 MIN_ITEMS=3 的门槛。
+    return len(stamps) >= arrival.MIN_ITEMS and len(set(stamps)) == 1
 
 
 def classify(samples, now=None):
@@ -86,8 +90,9 @@ def classify(samples, now=None):
                      % ((newest - now) / 3600))
         return "未来时间", notes
 
-    if any(shared_stamp(s) for s in good):
-        n = len({g for g, _ in good[0]})
+    hit = next((s for s in good if shared_stamp(s)), None)
+    if hit is not None:
+        n = len({g for g, _ in hit})
         notes.append("本轮 %d 条共用一个时间戳" % n)
         if _restamped(good):
             notes.append("两次采样之间同一个钟的值又变了（整个源重盖章）")
@@ -113,7 +118,7 @@ def _restamped(good):
     return out
 
 
-def audit(entries, rounds=2, gap=600, timeout=None, label=""):
+def audit(entries, rounds=2, gap=600, timeout=None):
     """跑一轮体检，返回 [(源名, 判定, 备注)]，判定最严重的排前面。"""
     samples = {e["name"]: [] for e in entries}
     for r in range(rounds):

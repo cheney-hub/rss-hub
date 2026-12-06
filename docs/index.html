@@ -153,7 +153,7 @@
     <a href="./board.html">看板实时图</a> ·
     <a href="./subscribe.html">用 iPhone 订阅</a> ·
     <a href="https://github.com/cheney-hub/rss-hub">源码仓库</a>
-    <div style="margin-top:6px">rss-hub v1.28.5 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
+    <div style="margin-top:6px">rss-hub v1.28.6 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
   </div>
 </div>
 
@@ -178,7 +178,6 @@ function fmt(d){
 
 /* 设备版与轮播游标都在树莓派上（moreaix.com），GitHub Pages 只发完整版 feed.xml。
    跨域读是允许的：Pi 的 serve.py 对所有响应都带 access-control-allow-origin: *。 */
-const DEVICE_URL = 'https://moreaix.com/rss/feed-wrap.xml';
 const STATE_URL  = 'https://moreaix.com/rss/rotate.json';
 
 fetch(STATE_URL + '?t=' + Date.now(), {cache:'no-store'})

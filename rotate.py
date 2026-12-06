@@ -253,8 +253,11 @@ def _str_list(v):
     return [str(x) for x in v if str(x)]
 
 
-def _pick_item(state, items):
+def _pick_item(state, items, guid_by_id=None):
     """选出这一窗该上屏的条目，返回 (条目 或 None, 已播 guid 集合, 轮次)。
+
+    `guid_by_id` 由入口 `rotate_pick` 按池子预计算后传入；直接调用本函数时
+    不传则自己算，行为不变。
 
     规则只有一条：**播池子里最新的、还没播过的那一条**。items 已按发布时间倒序、
     已由 _pickable() 剔掉未来条目，所以第一个没被标注的就是答案。
@@ -284,8 +287,10 @@ def _pick_item(state, items):
     cycle = _int(state.get("cycle"), 1) or 1
     if not items:
         return None, shown, cycle
+    if guid_by_id is None:
+        guid_by_id = {id(it): item_guid(it) for it in items}
 
-    unplayed = [it for it in items if item_guid(it) not in shown]
+    unplayed = [it for it in items if guid_by_id[id(it)] not in shown]
     if unplayed:
         return _without_recent(unplayed, recent), shown, cycle
 
@@ -296,7 +301,7 @@ def _pick_item(state, items):
     # recent 在这里**不清空**：它是「最近几窗别连播」的滑动记忆，跟着轮次走，
     # 刚清完标记就允许连播等于这条约束没加。
     prev_g = str(state.get("current") or "")
-    restart = [it for it in items if item_guid(it) != prev_g] or [items[0]]
+    restart = [it for it in items if guid_by_id[id(it)] != prev_g] or [items[0]]
     return _without_recent(restart, recent), set(), cycle + 1
 
 
@@ -468,14 +473,16 @@ def rotate_pick(items, state, now=None):
     # 只在选条时排除未来条目（hold 要看全池，见 _hold_current）；顺便数一下被排除了几条
     live = _pickable(items, w, dwell)
     late = len(items) - len(live)
-    pick, shown, cycle = _pick_item(state, live)
+    # guid 只跟条目身份走，同一批 items 里每条只算一次（live 是 items 的子集）
+    guid_by_id = {id(it): item_guid(it) for it in items}
+    pick, shown, cycle = _pick_item(state, live, guid_by_id)
     if pick is None:
         return None, state, "池子里没有可播的条目"
-    pick_g = item_guid(pick)
-    shown = _trim_shown(shown | {pick_g}, {item_guid(it) for it in live}, pick_g)
+    pick_g = guid_by_id[id(pick)]
+    shown = _trim_shown(shown | {pick_g}, {guid_by_id[id(it)] for it in live}, pick_g)
     recent = _trim_recent(state.get("recent"), _display_key(pick))
     # back = 这一条在可播集合里的下标，即「落后池子里最新那条几条」；0 表示播的就是最新那条
-    back = next((i for i, it in enumerate(live) if item_guid(it) == pick_g), 0)
+    back = next((i for i, it in enumerate(live) if guid_by_id[id(it)] == pick_g), 0)
     new_state = _build_state(w, pick, shown, recent, cycle, dwell, back,
                              len(live), len(items))
     return pick, new_state, _advance_note(new_state, shown, live, items, late)

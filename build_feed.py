@@ -265,8 +265,10 @@ def _inflate(body, wbits):
     return out
 
 
-def http_get(url):
+def http_get(url, timeout=None):
     """抓一个地址，返回 (状态码, 已解压的字节串, 响应头声明的字符集或 None)。
+
+    `timeout` 给体检脚本这类需要逐源调参的调用方用；None 时仍用 FETCH_TIMEOUT。
 
     源站大多按 Accept-Encoding 压缩，但各家回的算法不一样：gzip 最常见，
     少数（尤其老 nginx）回 deflate。以前只解 gzip，碰上 deflate 就把压缩流当
@@ -280,7 +282,8 @@ def http_get(url):
         "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*",
         "Accept-Encoding": "gzip, deflate",
     })
-    with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT) as resp:
+    timeout = FETCH_TIMEOUT if timeout is None else timeout
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         # +1 是为了让「刚好等于上限」与「超过上限」可区分，不是笔误
         body = _cap(resp.read(MAX_BODY_BYTES + 1))
         enc = (resp.headers.get("Content-Encoding") or "").lower()

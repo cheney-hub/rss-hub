@@ -40,6 +40,8 @@ def main():
         if not items:
             A._log("accum_update: feed 为空或不存在（%s），跳过本轮合并" % feed)
             return 0
+        # load→merge→save 与 ai_digest.main() 并发写同一 ai-accum.json：
+        # merge 幂等，偶发覆盖下一轮会重新并入、最终收敛，属 benign race，本轮不加 flock。
         accum = A._merge_accum(A._load_accum(accum_path), items, A.ACCUM_CAP)
         A._save_accum(accum_path, accum)
         A._log("accum_update: 滚动池已刷新 -> %d 条（上限 %d，来源 %s）"

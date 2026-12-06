@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>屏幕效果 · RSS 聚合头条</title>
+<title>屏幕效果 · 打开用中文看全球新闻 · RSS 聚合头条</title>
 <meta name="description" content="打开用中文看全球新闻的免费 AI 新闻平台 RSS 聚合头条，在 Dot Quote/0 墨水屏上的显示效果：最快每 5 分钟更新一轮，标题按 13 全角字优化、英文标题译文排在正文最前，适合 Kindle 与电子墨水屏。">
 <meta name="keywords" content="AI新闻平台, AI 新闻平台, 打开用中文看全球新闻, 中文看全球新闻, AI 摘要, Dot Quote/0, 墨水屏, 电子墨水屏, Kindle 新闻浏览, RSS 大中华区新闻, 屏幕效果">
 <link rel="canonical" href="https://moreaix.com/rss/screen.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="RSS 聚合头条">
-<meta property="og:title" content="屏幕效果 · 墨水屏 / Kindle 大中华区新闻">
-<meta property="og:description" content="RSS 聚合头条在 Dot Quote/0 墨水屏上的显示效果：标题按 13 全角字优化，每 5 分钟轮播一条，适合 Kindle 与电子墨水屏。">
+<meta property="og:title" content="屏幕效果 · 打开用中文看全球新闻 · 墨水屏 / Kindle">
+<meta property="og:description" content="打开用中文看全球新闻的 RSS 聚合头条在 Dot Quote/0 墨水屏上的显示效果：标题按 13 全角字优化，每 5 分钟轮播一条，适合 Kindle 与电子墨水屏。">
 <meta property="og:url" content="https://moreaix.com/rss/screen.html">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:image" content="https://moreaix.com/kindle/rss-pw2.png">
@@ -18,6 +18,18 @@
 <meta property="og:image:height" content="1024">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://moreaix.com/kindle/rss-pw2.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "name": "屏幕效果 · 打开用中文看全球新闻",
+  "url": "https://moreaix.com/rss/screen.html",
+  "inLanguage": "zh-CN",
+  "description": "打开用中文看全球新闻的 RSS 聚合头条在 Dot Quote/0 墨水屏上的显示效果：标题按 13 全角字优化，每 5 分钟轮播一条，适合 Kindle 与电子墨水屏。",
+  "about": {"@type": "Thing", "name": "AI 新闻平台"},
+  "isPartOf": {"@type": "WebSite", "name": "RSS 聚合头条", "url": "https://moreaix.com/rss/"}
+}
+</script>
 <style>
   :root{
     --bg:#f2f3f5; --fg:#1b1f24; --sub:#5f6b7a;
@@ -63,7 +75,7 @@
 <body>
 <div class="wrap">
   <h1>屏幕效果</h1>
-  <p class="sub">读的是设备版 <code>feed-wrap.xml</code>（由树莓派每 5 分钟换一条，发布在 <code>moreaix.com/rss/</code>；GitHub Pages 只放完整版，不再发设备版）：标题只放屏上显示得下的 13 全角字，装不下的原文连同原文摘要一起接在正文里（最多 90 全角）；纯英文标题如有可靠中文译文，译文排在正文最前面。点击屏幕可放大。</p>
+  <p class="sub">打开用中文看全球新闻 · 读的是设备版 <code>feed-wrap.xml</code>（由树莓派每 5 分钟换一条，发布在 <code>moreaix.com/rss/</code>；GitHub Pages 只放完整版，不再发设备版）：标题只放屏上显示得下的 13 全角字，装不下的原文连同原文摘要一起接在正文里（最多 90 全角）；纯英文标题如有可靠中文译文，译文排在正文最前面。点击屏幕可放大。</p>
 
   <div class="stage" id="stage">
     <div class="device" role="button" tabindex="0" aria-label="点击放大或缩小屏幕示意"
@@ -93,7 +105,7 @@
     <a href="./feed.xml">feed.xml</a> ·
     <a href="./">订阅说明</a> ·
     <a href="https://github.com/cheney-hub/rss-hub">源码仓库</a>
-    <div style="margin-top:6px">rss-hub v1.28.5</div>
+    <div style="margin-top:6px">rss-hub v1.28.6</div>
   </div>
 </div>
 
@@ -128,7 +140,8 @@ function toggleZoom(){
 
 /* 设备版由树莓派发布在 moreaix.com（GitHub Pages 已不发 feed-wrap.xml，取本地路径会 404）。
    Pi 的 serve.py 对所有响应都带 access-control-allow-origin: *，所以可以跨域直接读；
-   带上 cache-busting 参数只是防浏览器缓存，服务端本身是 no-cache。 */
+   feed-wrap.xml 是 public, max-age=120, s-maxage=120, stale-while-revalidate=600，
+   t= 与 cache:'no-store' 用来绕开浏览器/中间缓存，尽量拿到最新一版。 */
 const WRAP_URL = 'https://moreaix.com/rss/feed-wrap.xml';
 
 fetch(WRAP_URL + '?t=' + Date.now(), {cache:'no-store'})

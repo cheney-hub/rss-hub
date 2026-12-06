@@ -14,8 +14,20 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="RSS 聚合头条">
 <meta property="og:title" content="RSS 看板 · 打开用中文看全球新闻 · AI 新闻平台">
-<meta property="og:description" content="免费无需注册的 RSS 看板，最快每 5 分钟刷新最新头条。">
+<meta property="og:description" content="免费无需注册的 RSS 看板，打开用中文看全球新闻，最快每 5 分钟刷新最新头条。">
 <meta property="og:url" content="https://moreaix.com/rss/board.html">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "name": "RSS 看板 · 打开用中文看全球新闻",
+  "url": "https://moreaix.com/rss/board.html",
+  "inLanguage": "zh-CN",
+  "description": "打开用中文看全球新闻的免费 RSS 看板，最快每 5 分钟自动刷新一屏最新头条，64 源去重聚合。",
+  "about": {"@type": "Thing", "name": "AI 新闻平台"},
+  "isPartOf": {"@type": "WebSite", "name": "RSS 聚合头条", "url": "https://moreaix.com/rss/"}
+}
+</script>
 <style>
   /* 配色与首页（docs/index.html）、订阅页保持一致，深浅色都跟系统走 */
   :root{
@@ -60,7 +72,7 @@
 <body>
 <div class="wrap">
   <h1>RSS 聚合看板</h1>
-  <p class="sub">每 5 分钟自动取一次最新画面 · 与看板设备的刷新节拍一致</p>
+  <p class="sub">打开用中文看全球新闻 · 每 5 分钟自动取一次最新画面 · 与看板设备的刷新节拍一致</p>
 
   <div class="bar">
     <span class="grow"><span class="dot" id="dot"></span><span id="status">正在载入…</span></span>
@@ -79,8 +91,8 @@
 
 <script>
 (function () {
-  // 原图地址。响应头带 max-age=14400，同一个 URL 浏览器 4 小时内不会重新请求，
-  // 所以每次取图都必须换一个 t= 参数（不同 URL = 不同缓存键，Cloudflare 也会回源）。
+  // 原图地址。t= 用于绕开中间/启发式缓存；源站 PNG 为 no-cache 且支持 304，
+  // 换查询串不会让 Pi 重传整张图（图没变时只回 304），同时避免浏览器拿旧画面。
   var SRC  = "https://moreaix.com/kindle/rss-pw2.png";
   var MS   = 300000;          // 5 分钟，与 rss-rotate.timer 的节拍一致
   var MAXN = 3;               // 连续失败最多重试几次，之后停下来等人点

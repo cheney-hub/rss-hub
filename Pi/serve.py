@@ -453,7 +453,13 @@ class _StaticHandler(BaseHTTPRequestHandler):
 
         304 只回一个 Last-Modified 头，连缓存都不查，直接由 stat 回答。
         秒级比较：Last-Modified 只有秒精度，用 int() 向下取整才不会同一秒里反复 200。
+        客户端显式 no-cache 时不做 304。
         """
+        # Cache-Control / Pragma 带 no-cache = 强制刷新，回 304 会让浏览器继续用旧副本。
+        cc = self.headers.get("Cache-Control") or ""
+        pragma = self.headers.get("Pragma") or ""
+        if "no-cache" in cc.lower() or "no-cache" in pragma.lower():
+            return False
         since = self._ims_since()
         if since is None or int(st.st_mtime) > since:
             return False

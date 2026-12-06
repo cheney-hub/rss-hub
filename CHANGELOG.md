@@ -8,7 +8,27 @@
 
 ## [Unreleased]
 
-> 以下是本次发版 `1.28.5`（2026-12-06）的内容。
+> 以下是本次发版 `1.28.6`（2026-12-06）的内容。
+
+## [1.28.6] - 2026-12-06
+
+### **改进** 全仓库逐行审核：修 QA 反例、缓存口径与文档漂移
+
+- QA 反例自检恢复可信：`red_check.py` 的 arrival 变异串与当前源码对齐；`test_hardening`
+  补 `ts=10**30` 断言覆盖 pubDate 的第二层 try/except（仍 656 例）；`qa_red_contract.py`
+  从「只看还原」改为同时断言每个场景的门禁红绿；`red_check_beacon.py` 修 token 白名单
+  与「注入在算长度之前」两条过期写法，并支持多对替换。六个反例脚本现全部有效。
+- 缓存口径纠正：README / OPERATIONS / board / screen 按 `Pi/serve.py` 现状重写——
+  feed 类 `120s/s-maxage=120`，PNG `no-cache` + 304，HTML `60s`，文本 gzip。
+- 文档与配置漂移修复：`Pi/site/sitemap.xml` 同步为 9 条；board/subscribe/screen/hot-topics
+  的 OG/正文补主标语与 JSON-LD；minute 生成器改「游标只在 Pi」并同步全部静态页；
+  feeds.txt/kindle/README/历史验收快照等过期表述一并纠正。
+- Pi 低风险项：`_try_304` 尊重客户端强制刷新；`_write_sig` 改原子写；轮播产物权限收紧
+  到 0600；deploy 注释删掉不存在的 `*.path`。
+- 工具低风险项：`--timeout` 不再假旋钮；体检共用时间戳判定与生产同源；sim_rotate
+  verbose 不再双跑；`render.py` 分钟数用 `%g` 显示非整分钟；rotate 预计算 guid 复用。
+- 本地诊断脚本 `diag/diag_ai.py` 折行，`review_check --strict` 现也可通过。
+- 版本号同步到 1.28.6；feed 输出格式不变，golden 基线保持。
 
 ## [1.28.5] - 2026-12-06
 

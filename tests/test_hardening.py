@@ -103,8 +103,10 @@ class TestHardening(unittest.TestCase):
         self.assertEqual(B._entry_of({"__raw__": raw})["link"], "http://x/1")
 
     def test_prehistoric_timestamp_clamps_instead_of_raising(self):
-        # .NET 模板把 default(DateTime) 序列化成 0001-01-01，epoch 是 -6.2e10，
-        # 下游 fromtimestamp 在负区间上抛 OSError —— 那一抛就是整份产物不落盘。
+        # .NET 模板把 default(DateTime) 序列化成 0001-01-01，epoch 是 -6.2e10。
+        # 负时间戳在 Windows 上会让 fromtimestamp 抛 OSError，在 Linux 上可能
+        # 返回 0001 年的假日期（产物看着正常、时间却是错的）；代码钳到 0，
+        # 同时避开这两种行为。
         # 钳到 0 而不是返回 None：两者都会沉到池底，但 0 是数字，
         # 排序键 -(ts or 0) 拿它不会退化成「没有时间」的另一条分支。
         self.assertEqual(B._parse_date("0001-01-01T00:00:00Z"), 0.0)
@@ -133,6 +135,11 @@ class TestHardening(unittest.TestCase):
         # 不发 <pubDate> 而不是碰运气：fromtimestamp 在 Linux 上认负时间戳
         # （写出 0001-01-01 这种假日期，产物看着正常、实则是错的时间），
         # 在 Windows 上抛 OSError。这条断言因此必须是平台无关的。
+        self.assertNotIn("pubDate", out)
+        # 超大正值走 fromtimestamp 的第二层 try/except：坏时间最多让这条不带
+        # <pubDate>，不能把整份 feed 赔进去。
+        it = {"title": "T", "link": "http://x/1", "src": "s", "ts": 10**30}
+        out = "\n".join(R._item_lines(it, screen=False))
         self.assertNotIn("pubDate", out)
 
 

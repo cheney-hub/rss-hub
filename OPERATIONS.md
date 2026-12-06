@@ -1,6 +1,6 @@
 # 运维手册
 
-当前版本 **v1.28.5**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
+当前版本 **v1.28.6**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
 
 ## 日常操作
 
@@ -32,7 +32,7 @@ python3 build_feed.py 2>&1 | grep -E "^\[(失败|回退)\]"
 
 **改源数的连带同步**（漏一处线上就是旧文案）：
 
-- `README.md` 的订阅源 / 单轮耗时 / 每轮 / 每源上限 4 处；`docs/reader.html` 的页首与 JS 两处。
+- `README.md` 的订阅源 / 单轮耗时 / 每轮 / 每源上限 4 处；`docs/reader.html` 的 meta（description / og:description）、JSON-LD description、FAQ 答案、页脚 intro 四处，JS 只读 JSON、不写死源数。
 - Pi 上 `/home/user/rss-hub/docs/reader.html`（源文件）与 `/dev/shm/rss-hub/reader.html`
   （内存盘，`/rss` 别名实际读这里）都要覆盖，否则 `moreaix.com/rss/reader.html` 一直显示旧数字。
   本机 `scp` 可能被安全钩子拦，改用 `ssh ... 'cat > 目标路径' < docs/reader.html`，写完比对 sha256。
@@ -234,9 +234,14 @@ HTTP 头仍按文档用它取客户端 IP；公网响应有 `CF-RAY`、`/cdn-cgi
 回环桶（600 次/分钟），那是可用性风险而不是防护失效。
 
 **边缘层仍归 Cloudflare 控制台**（仓库与 Pi 都改不了）：实测公网响应缺 HSTS、
-缺完整 CSP，也没给大文件配速率限制。站点强制 `no-cache`，400KB 的 feed 每次
-都回源，是最容易被拿来放大流量的目标。至少应开启 HSTS、WAF 托管规则、
-Bot Fight，并对 `/rss/feed.xml*`、`/kindle/*.png` 配每 IP 60 次/分钟的限速。
+缺完整 CSP。源站 `Pi/serve.py` 已用差异化缓存替代一刀切 `no-cache`：`feed.xml` /
+`feed-wrap.xml` / `rotate.json` / `ai-accum.json` 都是
+`public, max-age=120, s-maxage=120, stale-while-revalidate=600`，配合 `/rss` 的
+Cache Rule「Cache everything + Edge TTL」把绝大多数请求挡在 Pi 之外（feed 本身
+5 分钟才变，最坏晚 2 分钟）；看板 PNG 保持 `no-cache` 且支持 `If-Modified-Since → 304`，
+HTML 是 `public, max-age=60`，文本类响应按 `Accept-Encoding` 做 gzip。
+至少应开启 HSTS、WAF 托管规则、Bot Fight，并对 `/rss/feed.xml*`、`/kindle/*.png`
+配每 IP 60 次/分钟的限速。
 
 ## 日志存储（只影响树莓派，整机配置）
 
@@ -463,7 +468,7 @@ curl -s https://cheney-hub.github.io/rss-hub/feed.xml | grep -c "<item>"
 
 - 接第三方监控（UptimeRobot / Cronitor）只监控 200 状态，别用「内容关键字」判据（标题天天变）。
 
-### 上线验收记录
+### 上线验收记录（历史验收快照 v1.19.0）
 
 2026-11-06 02:10（东八区）对设备版滚动与整机做了一次全链路复核，结论 **全部正常、可以结案**。
 以下是当时实测，不是设计指标。
@@ -770,7 +775,7 @@ curl -s "https://moreaix.com/rss/rotate.json?cb=$(date +%s)" | python3 -m json.t
 | 现象 | 原因 | 处置 |
 |---|---|---|
 | 内容一直不变 | 设备刷新间隔设得比 `ROTATE_SECONDS` 长 | Dot App 里把刷新间隔改成 **5 分钟** |
-| 同一条连显两次、中间那条没看到 | 先核对 `rotate.json` 的 `window`/`current` 是否真在前进。设备版现在走 Cloudflare + Pi 本地服务（`cf-cache-status: DYNAMIC`，服务端发 `no-cache`），**已经不该出现缓存吃条**；若确实前进正常还重复，问题在设备端刷新间隔或 Dot 云端抓取缓存 | 把 `ROTATE_SECONDS` 与 Dot App 的刷新间隔都调到 600 秒（永不漏，但 10 分钟才换） |
+| 同一条连显两次、中间那条没看到 | 先核对 Pi 上 `rotate.json` 的 `window`/`current` 是否真在前进：游标只在 Pi 上，GitHub 侧不发布。设备版走 Cloudflare + Pi 本地服务，feed 类产物允许边缘缓存 2 分钟（`s-maxage=120`），PNG 为 `no-cache` 且支持 304（口径见上文「边缘层」）；轮播状态正常时还重复，问题在设备端刷新间隔或 Dot 云端抓取缓存 | 把 `ROTATE_SECONDS` 与 Dot App 的刷新间隔都调到 600 秒（永不漏，但 10 分钟才换） |
 | 连续几窗「看起来没换」 | 1.7.1 起有 `recent` 约束：最近 3 窗不许出现同一个屏显串，所以同前缀的稿子会被往后挪（最多挪 3 窗 = 15 分钟；同一个显示串之间的最小间隔是 4 窗 = 20 分钟）。看 `recent` 那几串是不是真的重复 | 这是观感约束，被挪的条目仍是未标注，会补上（不丢内容）；要放宽就改 `rotate.py` 的 `RECENT_MAX` |
 | 某个源的内容几乎不上设备版 | 1.6.x 及更早：同一个时间片里只有最新一条能当代表，其余被吞掉 | 1.7.0 起已按条轮、用 guid 标注，同片多条各上一次屏；升级后自动消失 |
 | 轮播卡死不动 | `rotate.json` 的 `dwell` 和当前 `ROTATE_SECONDS` 不一致（改过节拍），或它的 `window` 明显超前（写它的那次运行时钟错了 / 文件被写坏，`w > prev_w` 永远不成立就会一直 hold） | 两种都已自动识别并丢弃状态重新起轮（回拨在 2 窗 = 10 分钟内视为正常的 NTP 抖动，冻结一版即可）；仍有问题就删掉线上 `rotate.json` |

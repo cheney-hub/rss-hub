@@ -1,6 +1,6 @@
 # rss-hub · RSS 聚合头条
 
-> 当前版本 **v1.28.5**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
+> 当前版本 **v1.28.6**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
 >
 > **专为 [Dot (Quote/0)](https://dot.mindreset.tech/docs/quote_0) 墨水屏设备开发**——
 > 一款基于 ESP32-C3 的 2.13 寸黑白墨水屏桌面设备。输出按它的真实显示链路做过专门适配：
@@ -59,7 +59,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 | 设备版标题 | 前 13 全角进标题 |
 | 设备版正文 | 标题余文 + 原 feed 的摘要原文，最多 90 全角（屏上正文区约 4 行） |
 | 设备版条目 | **每版只发 1 条**，5 分钟换一条；优先播「还没播过里最新的一条」，`back`（落后最新几条）稳态 0~1 |
-| 最近一次全链路验收 | 2026-11-06 02:10 全部通过（[验收记录](OPERATIONS.md#上线验收记录)） |
+| 全链路验收（历史验收快照 v1.19.0） | 2026-11-06 02:10 全部通过（[验收记录](OPERATIONS.md#上线验收记录)；历史快照，不代表当前版本） |
 
 ## 快速开始
 
@@ -82,10 +82,16 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 ├── build_feed.py            # 抓取与编排：拉源、解析、失败回退、写文件
 ├── rotate.py                # 轮播：逐条推进、这一窗该播哪一条、游标状态（选条是纯函数）
 ├── render.py                # 渲染层（纯函数）：纯文本化、宽度折算、标题切分、正文合成、去重键、RSS 生成
-├── docs/                    # ← GitHub Pages 发布的目录（站点根；仓库里只有这三个文件）
+├── docs/                    # ← GitHub Pages 发布的目录（站点根：6 个静态页 + feed.xml + sitemap/robots）
+│   ├── index.html           #   订阅说明页（页脚带版本）
+│   ├── reader.html          #   网页阅读版（页脚带版本）
+│   ├── screen.html          #   屏幕效果预览（页脚带版本，跨域读树莓派那份 feed-wrap.xml）
+│   ├── board.html           #   看板实时图
+│   ├── subscribe.html       #   iPhone 订阅说明
+│   ├── hot-topics.html      #   近期热点榜（页脚带版本）
 │   ├── feed.xml             #   完整版（每天备份提交一次；Pages 上那份才是权威）
-│   ├── index.html           #   订阅说明页
-│   └── screen.html          #   屏幕效果预览（跨域读树莓派那份 feed-wrap.xml）
+│   ├── sitemap.xml          #   站点地图（与 Pi/site/sitemap.xml 的 9 条一致）
+│   └── robots.txt           #   指向 https://moreaix.com/sitemap.xml
 │                            #   ⚠ 设备版 feed-wrap.xml 与轮播游标 rotate.json 已不在本仓库：
 │                            #     它们由树莓派写到 /home/user/rss-hub/docs/ 并发布在 moreaix.com
 ├── Pi/                      # 树莓派部署（设备版 + 静态服务）。**与 kindle/ 是两个独立项目**，各自有 deploy.sh
@@ -292,11 +298,14 @@ w = now // 300  同一时间窗内重复构建不推进（幂等，多跑几轮�
 源把时间改对之后自然恢复。也不能改成「按抓取时刻算」—— 那样它的时间每窗重算、永远是最新的，
 等于每窗都重播一次，比不钳更糟。
 
-> **缓存这关已经绕开了（2026-10-30 起）**：设备版改由树莓派发布在 `moreaix.com/rss/`，
-> Cloudflare 对该路径是 `cf-cache-status: DYNAMIC`（不缓存），Pi 的 `serve.py` 也发
-> `Cache-Control: no-cache` —— 所以早期「Pages CDN `max-age=600` 导致同一条连显两次」的
-> 现象不会再出现。**这条历史约束仅当有人把设备版搬回 Pages 时才需要重新考虑**
-> （届时把 `ROTATE_SECONDS` 改成 600 是最省事的兜法）。
+> **缓存口径（按 `Pi/serve.py` 当前策略）**：设备版发布在 `moreaix.com/rss/`，由 Pi 的
+> `serve.py` 给差异化 `Cache-Control`：`feed.xml` / `feed-wrap.xml` / `rotate.json` /
+> `ai-accum.json` 都是 `public, max-age=120, s-maxage=120, stale-while-revalidate=600` ——
+> feed 本就 5 分钟一变，Cloudflare 边缘短 TTL 抗压，最坏只晚 2 分钟；
+> 看板 PNG 保持 `no-cache` 并支持 `If-Modified-Since → 304`，不让 Kindle 每次都下整张图；
+> HTML 为 `public, max-age=60`，XML / JSON / HTML 等文本在客户端支持时 gzip 压缩。
+> 早先「CF `DYNAMIC` 不缓存 / PNG `max-age=14400` / 400KB feed 每次回源」的说法已经过期；
+> 只有把设备版搬回 Pages 时才需要重新评估缓存吃条（届时把 `ROTATE_SECONDS` 改成 600 兜底）。
 
 ## 设备适配（Dot Quote/0）
 
@@ -463,8 +472,10 @@ python3 tools/golden_snapshot.py --write    # 更新基线
    **日常的 `rss.yml` 是一次性作业（约 40 秒），不存在这个问题**，不用取消；
    取消方式（网页按钮 / `gh run cancel` / 一次 API 调用）见 `OPERATIONS.md` §16；
 3. **改参数必须同步 `OPERATIONS.md` 的参数表**，门禁会检查代码里的每个环境变量是否在文档中出现过；
-4. **发版必须三件套**：`version.py` 加版本号 → `CHANGELOG.md` 记一条 → 页面页脚跟上，
-   门禁会检查 README / OPERATIONS / 两个页面上有没有出现当前版本号。
+4. **发版必须四件套 + AI 页版本常量**：`version.py` 加版本号 → `CHANGELOG.md` 记一条 →
+   页面页脚跟上（index / reader / screen / hot-topics）→ 重跑构建更新 `docs/feed.xml` 的 `<generator>`；
+   另外 `Pi/ai_summary.py` 的 `AI_PAGE_VERSION` 也要同步（AI 页不在仓库里拷 `version.py`）。
+   门禁会核对 README / OPERATIONS / index / screen 上的当前版本号、CHANGELOG 与 feed 的 generator。
 
 ## 凭证与安全
 
@@ -487,8 +498,8 @@ python3 tools/golden_snapshot.py --write    # 更新基线
 
 | 位置 | 怎么看 |
 |---|---|
-| 当前版本 | [version.py](version.py) 的 `__version__`，本页顶部与 index / reader / screen 三个页面页脚同步显示 |
-| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.28.5` |
+| 当前版本 | [version.py](version.py) 的 `__version__`，本页顶部与 index / reader / screen / hot-topics 四个页面页脚同步显示 |
+| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.28.6` |
 | 线上 | `curl -s https://cheney-hub.github.io/rss-hub/feed.xml \| grep generator` |
 | 历史 | [CHANGELOG.md](CHANGELOG.md) |
 

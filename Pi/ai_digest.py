@@ -684,11 +684,23 @@ def _read_sig(path):
 
 
 def _write_sig(path, sig):
+    """原子写：mkstemp + os.replace，读者不会看到写了一半的签名。"""
+    tmp = None
     try:
-        with open(path, "w", encoding="utf-8") as f:
+        d = os.path.dirname(path) or "."
+        fd, tmp = tempfile.mkstemp(dir=d, prefix=os.path.basename(path) + ".", suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(sig)
+        os.replace(tmp, path)
+        tmp = None
     except OSError:
         pass
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
 
 
 def _today_local():
@@ -718,6 +730,9 @@ def _save_accum(path, items):
     用 mkstemp 而非固定 .tmp 名：accum_update.py（rss-build 的 ExecStartPost）与
     ai_digest.main() 会写同一个 ai-accum.json，时间重叠时固定 tmp 名会互相截断，
     导致下一轮读到半份 JSON、当日池子清零。独立 tmp 杜绝踩踏。
+
+    跨进程 read-modify-write 竞态（两边按 load→merge→save 写同一文件）因 merge
+    幂等而 benign：偶发覆盖下一轮会重新并入、最终收敛，本轮不加 flock。
     """
     tmp = None
     try:

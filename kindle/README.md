@@ -49,7 +49,7 @@ rss-build.service（每 5 分 / 夜间每小时，根目录引擎）
 kindle-screen.path ──▶ kindle-screen.service
         │  只在 feed.xml 变化时触发，不轮询
         ▼
-/home/user/kindle/kindle-<W>x<H>.png  ──复制──▶ rss-pw2.png（默认图，BOARD_PNG）
+/dev/shm/rss-hub/kindle/kindle-<W>x<H>.png  ──复制──▶ rss-pw2.png（默认图，BOARD_PNG）
         │
 moreaix-site.service（8081，--alias /kindle=…，Pi 上唯一一份 serve.py）
         │  一台出主页 + feed + 看板图，Tunnel 只需一条根域规则

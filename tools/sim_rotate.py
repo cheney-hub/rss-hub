@@ -259,9 +259,10 @@ def main():
     seed = _arg_seed()
     if "--verbose" in sys.argv:
         seed = 7 if seed is None else seed
-        show("单跑 seed=%d（单次结果方差很大，结论看默认的多种子均值）" % seed,
-             simulate(seed=seed))
-        simulate(seed=seed, verbose=True)   # 跑满 24 小时，只打延迟最大的 10 个窗
+        # 只跑一遍 24 小时：同一 seed 跑两遍会让 verbose 分支 CPU 翻倍，而且
+        # 两次的随机序列相同、第二遍只是重复打印同一批尾部窗。
+        r = simulate(seed=seed, verbose=True)   # verbose 顺带打延迟最大的 10 个窗
+        show("单跑 seed=%d（单次结果方差很大，结论看默认的多种子均值）" % seed, r)
         return
     if seed is not None:
         # `--seed=N` 单独用也必须生效。以前这里只在 --verbose 分支取种子，于是

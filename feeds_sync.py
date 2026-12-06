@@ -132,7 +132,7 @@ def sync(feeds_file, ua, url=None):
                 print("[同步] feeds.txt 超过 %d 字节上限，沿用本地那份" % MAX_LIST_BYTES)
                 return "kept"
     except Exception as exc:                                 # noqa: BLE001
-        # 网络问题连日志都不必刷屏：每 5 分钟一轮，断了会一直打
+        # 每轮只打一行、不展开堆栈：每 5 分钟一轮，断了也不会刷屏
         print("[同步] feeds.txt 取不到，沿用本地那份（%s）" % exc)
         return "kept"
 

@@ -14,7 +14,8 @@
   但官方文档明确「用自定义 GitHub Actions 工作流构建并发布时不受该限制」，artifact 更稳。
 
 节拍与轮播的关系：
-  设备 5 分钟刷新一次（Pi 的 rss-rotate.timer），轮播游标（docs/rotate.json）用「时间窗」判断，
+  设备 5 分钟刷新一次（Pi 的 rss-rotate.timer），轮播游标只在 Pi 的 rotate.json，用「时间窗」判断；
+  GitHub 侧（rss.yml / nightly.yml 的 ROTATE_STATE）都指向 runner.temp，游标不发布，
   同一窗内重复构建不推进，所以重跑、手动触发、作业重叠都不会让屏幕跳条。
 
 用法：python tools/gen_minute_workflow.py            # 按模块常量 CYCLES（默认 13 轮）生成
@@ -50,8 +51,9 @@ HEAD = """name: RSS 五分钟节拍发布
 #   这样只要 cron 兑现一次，就能连续覆盖约一小时。Pages 部署量也从 990 次/天降到 234 次/天
 #   （{cycles} 轮 × 18 小时）。
 # 轮播：设备版只在树莓派上发（moreaix.com/rss/feed-wrap.xml），GitHub 这份只发布完整版
-# feed.xml 给阅读器订阅；游标记在 docs/rotate.json，
-#   随 Pages 一起发布；同一时间窗内重复构建不推进，所以多跑几轮也不会跳条。
+# feed.xml 给阅读器订阅；游标只在 Pi 的 rotate.json，GitHub 侧不发布
+#   （rss.yml / nightly.yml 的 ROTATE_STATE 都指向 runner.temp）；同一时间窗内重复构建不推进，
+#   所以多跑几轮也不会跳条。
 # 备份：每天第一次运行提交一次（判断依据是 docs/feed.xml 最后一次提交的日期，不是"UTC 00 点"）。
 #   仓库里的 feed 只是镜像，权威副本是 Pages 上那份；备份只为「Pages 挂了还能从 git 取回」。
 #   为什么不再钉 00 点那一轮：GitHub 常把 00:07 档整档跳过，钉死等于当天不备份（2026-10-30 实测）。
@@ -143,13 +145,16 @@ CYCLE_TPL = """
             fi
           fi
 
-      # 静态页（index.html / screen.html）始终取远端最新版本：
-      # 作业是整点 checkout 的，这期间推送的新页面进不来，
-      # 不拉一下就会被这份旧产物覆盖，表现为新页面 404。
+      # 6 个静态页 + sitemap.xml + robots.txt 始终取远端最新版本：
+      # 作业是整点 checkout 的，这期间推送的新页面/站点地图进不来，
+      # 不拉一下就会被这份旧产物覆盖，表现为新页面 404 / sitemap 缺条目。
       - name: 轮 {n:02d} 同步静态页
         run: |
           git fetch -q origin main || true
-          git checkout -q origin/main -- docs/index.html docs/screen.html 2>/dev/null || true
+          git checkout -q origin/main -- \\
+            docs/index.html docs/reader.html docs/screen.html \\
+            docs/board.html docs/subscribe.html docs/hot-topics.html \\
+            docs/sitemap.xml docs/robots.txt 2>/dev/null || true
 
       - uses: actions/upload-pages-artifact@v3
         with:

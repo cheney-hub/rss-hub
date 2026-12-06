@@ -7,7 +7,7 @@
 #   hot_topics.py / hot_core.py / hot_ai.py / hot_render.py → ${PI_USER}/pi-pipeline/
 #   build_feed.py / render.py / rotate.py / version.py / feeds_sync.py /
 #   arrival.py / title_translate.py                   → ${HUB_ROOT}（根目录的引擎）
-#   services/*.service / *.path / *.timer             → /etc/systemd/system/（经 /tmp 中转）
+#   services/*.service / *.timer                      → /etc/systemd/system/（经 /tmp 中转）
 # **不管 Kindle**：那个是自己独立的一套（board.sh 跑在设备上、两个渲染器虽机身同名但
 # 由 kindle/deploy.sh 负责），本脚本不再上传它，也不安装 kindle-screen.* 那两个单元
 # —— 以前混在一起，改 Kindle 一个参数就得跑一遍 Pi 的全套部署。

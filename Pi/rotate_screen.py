@@ -119,7 +119,7 @@ def _write_atomic(path, text):
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
-        os.chmod(tmp, 0o644)      # mkstemp 建的是 0600，这些文件是要发布出去的
+        os.chmod(tmp, 0o600)      # 保持 mkstemp 的 0600：轮播产物只给本用户读
         os.replace(tmp, path)
     except BaseException:
         try:

@@ -31,7 +31,7 @@ RULES = [
     (r"\b[0-9a-f]{32}\.[A-Za-z0-9]{20,}\b", "智谱 BigModel key"),
 ]
 SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv"}
-SKIP_FILES = {"tools/check_secrets.py"}
+SKIP_FILES = {"tools/check_secrets.py", "./tools/check_secrets.py"}
 BINARY_EXT = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".pdf", ".zip", ".gz", ".woff", ".woff2"}
 
 

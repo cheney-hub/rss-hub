@@ -412,9 +412,9 @@ def device_description(n_src):
     顶层 import 会形成循环，所以这里在函数内取——调用点都在两个模块都导入之后。
     """
     from rotate import ROTATE_SECONDS
-    return ("多源头条，纯文本；每 %d 分钟轮换一条，走完全部再从头开始。"
+    return ("多源头条，纯文本；每 %g 分钟轮换一条，走完全部再从头开始。"
             "标题只放屏上显示得下的 %g 全角字，余下原文接在正文里，源 %d 个"
-            % (ROTATE_SECONDS // 60, LINE_WIDTH, n_src))
+            % (ROTATE_SECONDS / 60.0, LINE_WIDTH, n_src))
 
 
 # 条目的稳定身份：轮播的 shown / current 与设备版 <guid> 都用它（完整版不是，见 _item_lines）。
