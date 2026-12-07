@@ -1,6 +1,6 @@
 # 运维手册
 
-当前版本 **v1.29.4**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
+当前版本 **v1.30.0**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
 
 ## 日常操作
 
@@ -82,6 +82,8 @@ python3 tools/gen_minute_workflow.py 13
 | `ROTATE_STATE` | 与 `OUT_FILE` 同目录的 `rotate.json` | 轮播游标状态。**GitHub 侧指到 `${{ runner.temp }}`（不发布、不提交）**；树莓派侧是 `/home/user/rss-hub/docs/rotate.json`，发布在 `moreaix.com/rss/rotate.json` |
 | `CF_BEACON_TOKEN` | 空 | Cloudflare Web Analytics 站点 token。**只有树莓派配**，写在 `/home/user/site/analytics.env`（不进仓库），空 = 不注入 beacon。值从控制台 Web Analytics → Manage site 的 JS Snippet 里复制 |
 | `CF_BEACON_JS` | 控制台 snippet 固定 | beacon 脚本地址，一般不用改。写成环境变量默认值是因为门禁不许源码里出现带真实域名的裸地址 |
+| `GTM_ID` | 空 | **只有树莓派 / moreaix.com**：Google Tag Manager 容器 ID，形如 `GTM-XXXXXXX`。与 CF token 一起写在 `/home/user/site/analytics.env`（600，不进仓库），空 = 不注入。GA4 标签在 GTM 控制台配置与发布，本站只送容器代码；`m.moreaix.com` 的 8082 不读它 |
+| `GTM_JS` | 官方 snippet 固定 | GTM 脚本地址，一般不用改；必须 https 且不带 query（代码自己拼 `?id=`）。同样以环境变量默认值写在源码里 |
 | `JOURNAL_SNAPSHOT_DIR` | `/var/log/journal-archive` | **只有树莓派**：每日日志快照目录，在 SD 卡上，每天只写一次 gz（体积随日志量波动，2026-11-06 实测 20,449 B，不是固定 10KB）；目录由单元的 `LogsDirectory=` 建好（`LogsDirectoryMode=0700` + `UMask=0077`，文件仅属主可读）。改这里要同步 `journal-snapshot.service` 的同名 `Environment=`（门禁核对两者相等且都不是 tmpfs 路径） |
 | `JOURNAL_SNAPSHOT_KEEP_DAYS` | `3` | 快照只留最近 3 份（今天 + 前 2 天），第 4 份起每天 00:05 自动清除 |
 | `AI_TOP_N` | `20` | **只有树莓派 / 旧 AI 重点页**：每期从当日滚动池的送选前缀里挑多少条（20 条一页刚好快速看完）。模型回显选中标题并配一句话理由；理由抄了任何标题判无效。1.27.0 新增的 AI 摘要页不读它 |

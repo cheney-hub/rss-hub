@@ -31,8 +31,9 @@
   这条头对**所有**响应都发（含 404），否则前端看到的是跨域错误而不是 404。
 - 带 Last-Modified + If-Modified-Since → 304：Kindle 每 5 分钟来拉一次看板 PNG，
   图没变就只回一个 304 头，别每次把几十 KB 重传一遍（省流量也省电）。
-- 可选：给 HTML 响应注入 Cloudflare Web Analytics 的 beacon。token 为空就完全不注入，
-  只有 moreaix-site 这一台配了 token；docs/index.html 与 GitHub Pages 是同一份源文件，
+- 可选：给 HTML 响应注入统计代码。Cloudflare Web Analytics 的 beacon 在 </body> 前，
+  Google Tag Manager 的容器代码在 <head> 里；两者各自独立配置，空值就完全不注入，
+  只有 moreaix-site 这一台配了值；docs/index.html 与 GitHub Pages 是同一份源文件，
   但改写只发生在响应里，磁盘文件和 Pages 上的页面都不受影响。
 """
 import argparse
@@ -165,9 +166,14 @@ BEACON_JS = os.environ.get("CF_BEACON_JS", "https://static.cloudflareinsights.co
 # token 由 Pi 上 /home/user/site/analytics.env 提供（不进仓库）。空 = 不注入，
 # 于是「先发版、后给 token」两段解耦：没配 token 时服务行为与改动前逐字节一致。
 CF_BEACON_TOKEN = os.environ.get("CF_BEACON_TOKEN", "").strip()
+# GTM 容器 ID 同样放 analytics.env（600），空 = 不注入。这是一段会原样进 HTML 的
+# 外部代码，所以 ID 与脚本地址都当外部输入校验；容器 ID 只认 GTM- 加 ASCII 大写字母/数字。
+GTM_ID = os.environ.get("GTM_ID", "").strip()
+GTM_JS = os.environ.get("GTM_JS", "https://www.googletagmanager.com/gtm.js")
 # 显式 ASCII 白名单：str.isalnum() 会把全角字母、阿拉伯数字等 Unicode 字符也算
 # 「字母数字」，而 token 要被拼进 HTML 属性，这里不给自己留模糊地带。
 _TOKEN_CHARS = frozenset(string.ascii_letters + string.digits + "-_")
+_GTM_CHARS = frozenset(string.ascii_uppercase + string.digits)
 
 
 def beacon_tag(token):
@@ -208,6 +214,59 @@ def inject_beacon(body, ext, token):
     if pos < 0:
         return body
     return body[:pos] + tag + body[pos:]
+
+
+def gtm_tag(gtm_id):
+    """生成 Google Tag Manager 容器代码；ID 或脚本地址不合法就返回空字节。
+
+    GTM 代码要插在 <head> 靠前的位置，且由环境变量拼进 HTML 属性，所以比 beacon
+    更保守：ID 只认 GTM- 开头的 ASCII 大写字母/数字，脚本地址必须 https 且不含
+    引号、尖括号、query（我们要自己拼 ?id=）。配错宁可不统计。
+    """
+    gtm_id = (gtm_id or "").strip()
+    js = GTM_JS
+    if not js.startswith("https://") or any(
+            ch in js for ch in ('"', "'", "<", ">", "\\", " ", "\r", "\n", "\t", "?", "#")):
+        return b""
+    if not gtm_id.startswith("GTM-") or len(gtm_id) <= 4:
+        return b""
+    if any(ch not in _GTM_CHARS for ch in gtm_id[4:]):
+        return b""
+    return (
+        '<script async src="%s?id=%s"></script>\n'
+        '<script>\n'
+        'window.dataLayer = window.dataLayer || [];\n'
+        'function gtag(){dataLayer.push(arguments);}\n'
+        "gtag('js', new Date());\n"
+        '</script>\n' % (js, gtm_id)
+    ).encode("utf-8")
+
+
+def inject_gtm(body, ext, gtm_id):
+    """把 GTM 容器代码插在 <head> 之后；不满足条件就原样退回。
+
+    只改 HTML、只插一次。优先 <head>，没有 <head> 就退到 <html>，再没有就不动；
+    绝不碰 feed.xml / PNG 这些非 HTML 产物，也不改磁盘上的源文件。
+    """
+    tag = gtm_tag(gtm_id)
+    if not tag or ext.lower() not in (".html", ".htm"):
+        return body
+    if b"googletagmanager.com/gtm.js" in body.lower():
+        return body                     # 页面里已有 GTM，别插第二个容器
+    low = body.lower()
+    for opening in (b"<head", b"<html"):
+        start = low.find(opening)
+        if start < 0:
+            continue
+        end = body.find(b">", start)
+        if end >= 0:
+            return body[:end + 1] + b"\n" + tag + body[end + 1:]
+    return body
+
+
+def inject_analytics(body, ext, beacon_token, gtm_id=""):
+    """先插 GTM（<head>），再插 CF beacon（</body> 前），互不干扰。"""
+    return inject_beacon(inject_gtm(body, ext, gtm_id), ext, beacon_token)
 
 
 class _Runtime:
@@ -263,14 +322,14 @@ class _Runtime:
                         del self.ip_hits[k]
             return True
 
-    def body(self, path, key, ext, token):
+    def body(self, path, key, ext, token, gtm_id=""):
         """命中缓存就直接给内存里的响应字节，一次 open 都不做。
 
         key 是 stat 五元组：文件被 os.replace 换 inode、或被原地改写（ctime 必变）
         都会让 key 失配并重读，所以缓存不会把新内容压成旧内容。缓存的是**注入后**
-        的字节，连 beacon 拼接也一起省了。
+        的字节，连 beacon / GTM 拼接也一起省了；任一统计配置变化都会让 key 失配。
         """
-        ck = (key, ext, token)
+        ck = (key, ext, token, gtm_id)
         with self.lock:
             hit = self.cache.get(path)
             if hit and hit[0] == ck:
@@ -278,7 +337,7 @@ class _Runtime:
                 return hit[1]
         with open(path, "rb") as fh:
             raw = fh.read()
-        out = inject_beacon(raw, ext, token)
+        out = inject_analytics(raw, ext, token, gtm_id)
         with self.lock:
             self.cache[path] = (ck, out)
             self.cache.move_to_end(path)
@@ -318,6 +377,7 @@ class _StaticHandler(BaseHTTPRequestHandler):
     prefix = ""
     aliases = ()
     beacon_token = ""
+    gtm_id = ""
     runtime = None
     _code = 0
     server_version = "rss-serve/1.0"
@@ -509,7 +569,7 @@ class _StaticHandler(BaseHTTPRequestHandler):
         last_mod = self.date_time_string(st.st_mtime)
         key = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
         try:
-            body = self.runtime.body(target, key, ext, self.beacon_token)
+            body = self.runtime.body(target, key, ext, self.beacon_token, self.gtm_id)
         except OSError:
             self.send_error(500, "Read Error")
             return
@@ -671,7 +731,7 @@ class _Server(ThreadingHTTPServer):
     request_queue_size = 128
 
 
-def make_handler(root, prefix="", aliases=None, beacon_token=None):
+def make_handler(root, prefix="", aliases=None, beacon_token=None, gtm_id=None):
     """造一个绑定了 root/prefix 的 Handler 类。
 
     每个服务实例各造一个子类，而不是把目录写死进 _StaticHandler：同一个进程将来
@@ -682,8 +742,8 @@ def make_handler(root, prefix="", aliases=None, beacon_token=None):
 
     aliases 是 [(路径前缀, 目录)] 的列表，用于「一台实例顺带服务另一个目录」。
     按路径长度降序匹配，所以 /kindle 与 /kindle/live 这种嵌套关系不会互相盖住。
-    beacon_token 传 None 时取环境变量 CF_BEACON_TOKEN；显式传值是为了让测试
-    不用改进程环境就能起一个带注入的服务。
+    beacon_token / gtm_id 传 None 时分别取环境变量 CF_BEACON_TOKEN / GTM_ID；
+    显式传值是为了让测试不用改进程环境就能起一个带注入的服务。
     """
     class Handler(_StaticHandler):
         """某个 --root 实例专用的处理器。"""
@@ -691,6 +751,7 @@ def make_handler(root, prefix="", aliases=None, beacon_token=None):
     Handler.root = os.path.realpath(root)
     Handler.prefix = prefix
     Handler.beacon_token = CF_BEACON_TOKEN if beacon_token is None else beacon_token
+    Handler.gtm_id = GTM_ID if gtm_id is None else gtm_id
     Handler.runtime = _Runtime()       # 每个实例一份缓存/限流状态，测试互不污染
     pairs = [(_norm_slash(p), os.path.realpath(d)) for p, d in (aliases or [])]
     Handler.aliases = tuple(sorted(pairs, key=lambda x: len(x[0]), reverse=True))

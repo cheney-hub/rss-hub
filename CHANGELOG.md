@@ -6,7 +6,23 @@
 每次改动都在这里记一条。**改排版必须重跑 `tools/golden_snapshot.py --write` 更新行为基线**，
 并把「改了什么、为什么」写在这份文件里——否则下次没人知道基线是被谁动的。
 
-## [Unreleased]
+## [1.30.0] - 2026-12-07
+
+### **新增** moreaix.com 接入 Google Tag Manager（与 CF Web Analytics 双轨）
+
+- 用户给出 GTM 容器代码（`GTM-` ID），不直连 gtag.js：GA4 标签在 GTM 控制台里配置与发布，
+  本站只负责把容器代码送到页面；Cloudflare Web Analytics 的 beacon 保留不动。
+- `Pi/serve.py`：新增 `GTM_ID` / `GTM_JS`，容器代码插在 `<head>` 之后（无 `<head>` 退到
+  `<html>`），CF beacon 仍在 `</body>` 前；只改 HTML、各插一次、已有 GTM 就不重复插。
+  ID 只认 `GTM-` + ASCII 大写字母/数字；脚本地址必须 https 且不含引号、尖括号、query；
+  任一配置为空或非法就完全不注入。缓存 key 带上 GTM ID，改配置立即重注入。
+- 容器 ID 放 Pi 上 `/home/user/site/analytics.env`（600）的 `GTM_ID=`，不进仓库；
+  `EnvironmentFile=-` 已经在服务里，给值后重启 `moreaix-site` 即可生效。
+- `tests/test_pi_serve.py` 66 → 80（GTM 纯函数 + 真 HTTP + 别名 + 缓存键 + 与 beacon 共存）；
+  全仓 709 → 723。顺手修 `test_ai_brief` 跨零点用例写入 accum 时没固定日期、只在 12-06
+  当天才绿的日期依赖。
+- 发版四件套 + `AI_PAGE_VERSION` / `PAGE_VERSION` 同步 1.30.0；README / OPERATIONS 同步
+  用例数与 `GTM_ID` 常量表。
 
 ### **文档** 站点地图与 m-landing 文档同步（不改变行为）
 

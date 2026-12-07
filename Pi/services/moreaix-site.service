@@ -61,9 +61,10 @@ AmbientCapabilities=
 # 只需 IPv4/IPv6 监听与本地 socket；禁掉 AF_PACKET / AF_NETLINK 等提权途径。
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 UMask=0077
-# Cloudflare Web Analytics 的站点 token 放这里，不进仓库：
+# 统计配置放这里，不进仓库：
 #   CF_BEACON_TOKEN=<控制台 Manage site 里给的 token>
-# 前面的 - 表示文件不存在也照常启动（没配 token = 不注入 beacon，服务行为不变）。
+#   GTM_ID=<GTM 容器 ID，形如 GTM-XXXXXXX；GA4 标签在 GTM 里发布>
+# 前面的 - 表示文件不存在也照常启动（两项都空 = 不注入统计代码，服务行为不变）。
 # 手写后 `sudo systemctl daemon-reload && sudo systemctl restart moreaix-site` 即生效。
 # 注意：Environment= 写在 .service 里才有效，写进 .timer 是死键。
 EnvironmentFile=-/home/user/site/analytics.env

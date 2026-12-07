@@ -980,7 +980,8 @@ class TestBriefMain(unittest.TestCase):
                   "summary": "摘要", "source": "来源X",
                   "date_raw": format_datetime(fixed - timedelta(minutes=i + 5))}
                  for i in range(4)]
-        _write_accum(tmp, items)
+        # 写入日期也要固定：否则真实日期一过 12-06，accum 被当隔日陈旧数据跳过。
+        with mock.patch.object(AD, "_today_local", lambda: "2026-12-06"): _write_accum(tmp, items)
         fake = mock.MagicMock(return_value="跨零点摘要")
         logs = mock.MagicMock()
         with mock.patch.dict(os.environ, env, clear=True), \

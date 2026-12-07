@@ -525,6 +525,138 @@ class TestBeaconInjection(unittest.TestCase):
         self.assertEqual(c.exception.code, 304)
 
 
+class TestGtmInjection(unittest.TestCase):
+    """GTM 容器代码注入：只改 HTML、插在 <head> 后、只插一次、ID/脚本地址全白名单。
+
+    与 CF beacon 共用 analytics.env，但两者独立：GTM 进 <head>，beacon 进 </body>，
+    任一为空就只注入另一个。HTTP 层仍测 Content-Length / HEAD / 别名 / 缓存键。
+    """
+
+    GTM = "GTM-TEST123"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix="rss-gtm-")
+        cls.root = os.path.join(cls.tmp, "root")
+        cls.feed = os.path.join(cls.tmp, "feed")
+        for d in (cls.root, cls.feed):
+            os.makedirs(d)
+        cls.files = {
+            cls.root: {
+                "index.html": b"<html><head><title>x</title></head><body>hi</body></html>",
+                "feed.xml": b"<rss><channel></channel></rss>",
+                "shot.png": b"\x89PNG\r\n\x1a\n<head><body>fake</body>",
+            },
+            cls.feed: {"index.html": b"<html><head></head><body>subscribe</body></html>"},
+        }
+        for d, files in cls.files.items():
+            for name, body in files.items():
+                with open(os.path.join(d, name), "wb") as f:
+                    f.write(body)
+        cls.httpd = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            serve.make_handler(cls.root, "", aliases=[("rss", cls.feed)], gtm_id=cls.GTM))
+        cls.base = "http://127.0.0.1:%d" % cls.httpd.server_address[1]
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_tag_matches_requested_container_snippet(self):
+        tag = serve.gtm_tag(self.GTM).decode()
+        self.assertIn('async src="%s?id=%s"' % (serve.GTM_JS, self.GTM), tag)
+        self.assertIn("window.dataLayer = window.dataLayer || [];", tag)
+        self.assertIn("function gtag(){dataLayer.push(arguments);}", tag)
+        self.assertIn("gtag('js', new Date());", tag)
+
+    def test_injected_right_after_head_open(self):
+        out = serve.inject_gtm(
+            b"<html><head><title>x</title></head><body>hi</body></html>", ".html", self.GTM)
+        self.assertLess(out.index(b"<head>"), out.index(b"googletagmanager"))
+        self.assertLess(out.index(b"googletagmanager"), out.index(b"<title>"))
+
+    def test_html_open_is_fallback_insert_point(self):
+        out = serve.inject_gtm(b"<html><body>plain</body></html>", ".HTML", self.GTM)
+        self.assertLess(out.index(b"<html>"), out.index(b"googletagmanager"))
+        self.assertLess(out.index(b"googletagmanager"), out.index(b"<body>"))
+
+    def test_no_insert_point_leaves_body_alone(self):
+        raw = b"just text, no opening tag"
+        self.assertEqual(serve.inject_gtm(raw, ".html", self.GTM), raw)
+
+    def test_non_html_never_touched(self):
+        raw = b"<head><body>fake</body>"
+        for ext in (".xml", ".png", ".json", ".js", ""):
+            self.assertEqual(serve.inject_gtm(raw, ext, self.GTM), raw)
+
+    def test_already_injected_is_not_duplicated(self):
+        once = serve.inject_gtm(b"<head></head>", ".html", self.GTM)
+        self.assertEqual(serve.inject_gtm(once, ".html", self.GTM), once)
+
+    def test_empty_id_disables_injection(self):
+        raw = b"<html><head></head></html>"
+        self.assertEqual(serve.inject_gtm(raw, ".html", ""), raw)
+        self.assertEqual(serve.gtm_tag(None), b"")
+
+    def test_malformed_id_is_rejected(self):
+        raw = b"<html><head></head></html>"
+        for bad in ('GTM-Ab"x', "GTM-A B", "GTM-A/B", "gtm-abc", "GTM-", "GTM-\uff21"):
+            self.assertEqual(serve.gtm_tag(bad), b"", repr(bad))
+            self.assertEqual(serve.inject_gtm(raw, ".html", bad), raw)
+
+    def test_unsafe_js_disables_injection(self):
+        raw = b"<html><head></head></html>"
+        with mock.patch.object(serve, "GTM_JS", 'https://x/"onload="evil'):
+            self.assertEqual(serve.gtm_tag(self.GTM), b"")
+            self.assertEqual(serve.inject_gtm(raw, ".html", self.GTM), raw)
+        for bad in ("http://x/gtm.js", "https://x/gtm.js?id=OLD", "https://x/a b"):
+            with mock.patch.object(serve, "GTM_JS", bad):
+                self.assertEqual(serve.gtm_tag(self.GTM), b"")
+
+    def test_gtm_and_beacon_both_injected_in_order(self):
+        out = serve.inject_analytics(
+            b"<html><head></head><body>x</body></html>", ".html", "abc123", self.GTM)
+        self.assertLess(out.index(b"googletagmanager"), out.index(b"data-cf-beacon"))
+        self.assertLess(out.index(b"data-cf-beacon"), out.index(b"</body>"))
+
+    def test_get_content_length_matches_injected_body(self):
+        with ask(self.base + "/index.html") as r:
+            body = r.read()
+            self.assertIn(b"googletagmanager", body)
+            self.assertNotIn(b"data-cf-beacon", body)
+            self.assertEqual(int(r.headers["Content-Length"]), len(body))
+
+    def test_head_length_matches_get_and_has_no_body(self):
+        with ask(self.base + "/index.html") as g:
+            get_len = int(g.headers["Content-Length"])
+        with ask(self.base + "/index.html", "HEAD") as h:
+            self.assertEqual(int(h.headers["Content-Length"]), get_len)
+            self.assertEqual(h.read(), b"")
+
+    def test_alias_page_is_injected_and_non_html_is_not(self):
+        with ask(self.base + "/rss/") as r:
+            self.assertIn(b"googletagmanager", r.read())
+        for name in ("feed.xml", "shot.png"):
+            with ask(self.base + "/" + name) as r:
+                body = r.read()
+            self.assertNotIn(b"googletagmanager", body)
+            with open(os.path.join(self.root, name), "rb") as f:
+                self.assertEqual(body, f.read())
+
+    def test_gtm_id_change_forces_reinject(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "a.html")
+            with open(p, "wb") as f:
+                f.write(b"<html><head></head></html>")
+            rt = serve._Runtime()
+            key = (1, 1, 1, 1, 1)
+            self.assertNotIn(b"googletagmanager", rt.body(p, key, ".html", "", ""))
+            self.assertIn(b"GTM-TEST123", rt.body(p, key, ".html", "", self.GTM))
+
+
 class TestServeHardening(unittest.TestCase):
     """攻击面收敛：白名单 / Host / 限流 / 畸形 URL / 安全头，都走真 HTTP。"""
 
