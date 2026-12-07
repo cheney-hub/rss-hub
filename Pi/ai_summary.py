@@ -91,7 +91,7 @@ CF_DAY_GATE = "/dev/shm/rss-hub/.cf-brief-day"
 CF_HOURS_DEFAULT = "20-23"
 
 PAGE_TITLE = "AI 摘要 · 近四小时"
-AI_PAGE_VERSION = "1.30.1"     # 发版时随 version.py / CHANGELOG 四件套一起改
+AI_PAGE_VERSION = "1.30.2"     # 发版时随 version.py / CHANGELOG 四件套一起改
 
 SUMMARY_SYSTEM = (
     "你是一名中文新闻编辑。只依据用户给出的 RSS 新闻条目写一份中文简报，"
@@ -334,7 +334,7 @@ def _error_detail(exc: Exception) -> str:
 
 
 def _pollinations_wait(exc: Exception, attempt: int) -> float:
-    """402/429 按 Retry-After 多等 3 秒（上限 60）；503 等 10–15 秒；其余指数退避。"""
+    """402/429 按 Retry-After 多等 3 秒（上限 60）；503 等 10–15 秒；其余线性退避（2×attempt，封顶 30 秒）。"""
     detail = _error_detail(exc)
     code = getattr(exc, "code", None)
     if code is None:
