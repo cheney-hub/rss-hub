@@ -4,6 +4,7 @@
 TOP_N/MIN_REPORTS、原子写与恒 0 退出、payload 字段、AI 预筛与成员映射、
 JSON 解析、通道路由与「AI 模块绝不碰按天门闩」的源码契约。
 """
+import difflib
 import hashlib
 import json
 import os
@@ -193,6 +194,29 @@ class TestSameStory(unittest.TestCase):
         near = [_item("甲新闻已经发生"), _item("甲新闻已经发生")]
         self.assertEqual(len(HC.group_same_story(near,
                           threshold=AD._SEMANTIC_DUP_THRESHOLD)), 1)
+
+    def test_quick_ratio_prefilter_skips_full_ratio(self):
+        """无关标题只走长度/字符频数上界，不对每对都跑完整 ratio。
+
+        线上 3000+ 条时逐个 ratio 会吃满 CPU 超 10 分钟；这里用互不相同、
+        又不会被繁简归一折叠的圈号字符造 300 条无关标题，只有最后那条重复项
+        才该触发一次真正的 ratio。
+        """
+        titles = [chr(0x2460 + i) for i in range(300)]
+        items = [_item(t) for t in titles] + [_item(titles[0])]
+
+        class CountingMatcher(difflib.SequenceMatcher):
+            ratio_calls = 0
+
+            def ratio(self):
+                type(self).ratio_calls += 1
+                return super().ratio()
+
+        with mock.patch.object(HC.difflib, "SequenceMatcher", CountingMatcher):
+            groups = HC.group_same_story(items)
+        self.assertEqual(len(groups), 300)
+        self.assertEqual(len(groups[0]), 2)
+        self.assertEqual(CountingMatcher.ratio_calls, 1)
 
 
 class TestNgram(unittest.TestCase):

@@ -6,6 +6,21 @@
 每次改动都在这里记一条。**改排版必须重跑 `tools/golden_snapshot.py --write` 更新行为基线**，
 并把「改了什么、为什么」写在这份文件里——否则下次没人知道基线是被谁动的。
 
+## [1.30.1] - 2026-12-07
+
+### **修复** 热点榜在 3000+ 条窗口里 CPU 跑满、每小时超时
+
+- 12-07 17:02 / 18:02 连续两次 `hot-topics.service` 在 5 分钟超时被 TERM：窗口内
+  条目涨到 3000+，同稿聚类仍按 O(n²) 每条跟所有簇首新建 `SequenceMatcher`、
+  每次重建 b2j 索引，单小时 CPU 近 5 分钟还没出结果，`ai-radar.json` 停在 14:07。
+- `Pi/hot_core.py:group_same_story`：每个簇首的匹配器只建一次（seq2 固定），
+  对每条新标题用 `real_quick_ratio` / `quick_ratio` 两个**上界**先筛，
+  只对可能达标的对算完整 `ratio`。上界只高估，聚类结果与旧逐对比对完全一致。
+- Pi 真实数据实测（3176 条）：聚类 390s → 144s；完整 `hot-topics.service`
+  2m47s 成功出 20 个事件，`TimeoutStartSec=300` 保持不变，不放宽超时掩盖问题。
+- 用例 723 → 724（新增上界预筛的正向守卫：300 条互不相同的标题只对重复项跑
+  一次完整 ratio）。发版四件套 + 两个隐藏版本锚点同步 1.30.1。
+
 ## [1.30.0] - 2026-12-07
 
 ### **新增** moreaix.com 接入 Google Tag Manager（与 CF Web Analytics 双轨）

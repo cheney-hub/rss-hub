@@ -160,23 +160,35 @@ def group_same_story(items: List[Dict[str, Any]],
                      threshold: Optional[float] = None) -> List[List[Dict[str, Any]]]:
     """同稿聚类：标题归一后 ratio ≥ 阈值即入簇，**保留全部成员**。
 
-    只与簇首比（O(n²) 短串比对，n≤数百，毫秒级）；空标题自成一簇，
-    免得两个空标题被 difflib 判成 1.0 而误并。
+    只与簇首比，但先用 SequenceMatcher 的两个**上界**（real_quick_ratio 按长度、
+    quick_ratio 按字符频数）筛掉不可能达标的对，最后才算 ratio。上界只会高估，
+    因此结果与原逐个 ratio 完全一致。每个簇首的匹配器只建一次（seq2 固定），
+    避免 3000 条时重复构造数百万次 b2j 索引；空标题自成一簇，免得两个空标题
+    被 difflib 判成 1.0 而误并。
     """
     floor = AD._SEMANTIC_DUP_THRESHOLD if threshold is None else threshold
     groups: List[List[Dict[str, Any]]] = []
     reps: List[str] = []
+    matchers: List[Optional[difflib.SequenceMatcher]] = []
     for item in items:
         norm = AD._norm_title(item.get("title", ""))
         hit: Optional[int] = None
         if norm:
-            for idx, rep in enumerate(reps):
-                if rep and difflib.SequenceMatcher(None, norm, rep).ratio() >= floor:
+            for idx, matcher in enumerate(matchers):
+                if matcher is None:
+                    continue
+                matcher.set_seq1(norm)
+                if matcher.real_quick_ratio() < floor:
+                    continue
+                if matcher.quick_ratio() < floor:
+                    continue
+                if matcher.ratio() >= floor:
                     hit = idx
                     break
         if hit is None:
             groups.append([item])
             reps.append(norm)
+            matchers.append(difflib.SequenceMatcher(None, "", norm) if norm else None)
         else:
             groups[hit].append(item)
     return groups
