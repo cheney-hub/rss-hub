@@ -90,8 +90,8 @@ _ZHIPU_TEMPERATURE = 0.2
 CF_DAY_GATE = "/dev/shm/rss-hub/.cf-brief-day"
 CF_HOURS_DEFAULT = "20-23"
 
-PAGE_TITLE = "AI 摘要 · 近四小时"
-AI_PAGE_VERSION = "1.30.2"     # 发版时随 version.py / CHANGELOG 四件套一起改
+PAGE_TITLE = "AI 新闻摘要 · 近四小时 RSS 新闻"
+AI_PAGE_VERSION = "1.31.0"     # 发版时随 version.py / CHANGELOG 四件套一起改
 
 SUMMARY_SYSTEM = (
     "你是一名中文新闻编辑。只依据用户给出的 RSS 新闻条目写一份中文简报，"
@@ -586,10 +586,10 @@ _SUMMARY_HTML_TEMPLATE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>%s</title>
-<meta name="description" content="由 AI 基于最近 4 小时 %d 条 RSS 新闻生成的中文简报，仅供参考。">
+<meta name="description" content="AI 新闻摘要：由 AI 基于最近 4 小时 %d 条 RSS 新闻生成的中文简报，覆盖 RSS 与新闻热点，仅供参考。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="%s">
-<meta property="og:description" content="RSS 新闻 · 近四小时 AI 中文简报">
+<meta property="og:description" content="RSS 新闻 · 近四小时 AI 新闻摘要，覆盖 RSS 与新闻热点">
 <meta property="og:url" content="%s">
 <link rel="canonical" href="%s">
 <!-- 配色：在 <style> 之前同步执行，首屏绘制前变量已就位，无闪烁。
@@ -661,11 +661,11 @@ _SUMMARY_HTML_TEMPLATE = """<!DOCTYPE html>
 </head>
 <body>
 <h1>%s</h1>
-<p class="sub">窗口 %s · %d 条 RSS 条目 · 生成于 %s · 通道 %s / 模型 %s · 仅供参考</p>
+<p class="sub">窗口 %s · %d 条 RSS 新闻 · 生成于 %s · 通道 %s / 模型 %s · 仅供参考</p>
 <article class="summary-card">
 %s
 </article>
-<footer><a href="./reader.html">返回阅读页</a> · rss-hub v%s ·
+<footer><a href="./reader.html">返回 RSS 新闻阅读页</a> · rss-hub v%s ·
 本页由 AI 自动生成，可能存在偏差，请以原文为准。新闻版权归原作者所有。</footer>
 </body>
 </html>

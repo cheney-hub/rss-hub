@@ -1,6 +1,6 @@
 # rss-hub · RSS 聚合头条
 
-> 当前版本 **v1.30.2**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
+> 当前版本 **v1.31.0**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
 >
 > **专为 [Dot (Quote/0)](https://dot.mindreset.tech/docs/quote_0) 墨水屏设备开发**——
 > 一款基于 ESP32-C3 的 2.13 寸黑白墨水屏桌面设备。输出按它的真实显示链路做过专门适配：
@@ -145,7 +145,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── audit_source_dates.py   # 源时间戳体检：逐个源量它的发布时间能不能信
 │   ├── gate_contracts.py        # 跨文件契约：版本 / workflow 调参 / timer 节拍 / 用例数 ↔ 文档 / 快照目录
 │   └── sim_rotate.py            # 24 小时轮播仿真（新鲜度 / 覆盖率 / 名次 / 落后片数）
-├── tests/                   # 724 个用例，零依赖、不联网（数量由门禁核对，别手改）
+├── tests/                   # 735 个用例，零依赖、不联网（数量由门禁核对，别手改）
 │   ├── test_arrival.py      #   27 例：时间不可信的排序修正（失真源 + 无源时间 + 未来时间三类，谁算「首次见到」、记忆链不断、污染首见丢弃）
 │   ├── test_audit_source_dates.py # 14 例：源时间戳体检判据（共用时钟 / 逐条改时间 / 未来时间 / 时钟偏差容忍）
 │   ├── test_core.py         #   59 例：抓取与序列化的核心行为（清洗、去重、解析、轮播稳态、workflow 参数契约）
@@ -170,6 +170,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── test_kindle_page.py   # 21 例：网页看板（伪协议过滤、HTML 转义、译文前置与截断、空池子不砸旧页、时间归一）
 │   ├── test_m_landing.py     # 32 例：m.moreaix.com 英文页与意见 API（输入边界、蜜罐、限流、AI fail-closed、存储 latest(5)、邮件重试、SEO、发信队列快照、outbox 转发队列、收到即发队列、AI 不可用复核、AI 点评读写、手机适配）
 │   ├── test_m_landing_security.py # 15 例：意见系统安全反例（恶意 Host、405/404、body 边界、XSS textContent、注入回显、env 头注入、deploy/systemd 契约）
+│   ├── test_seo_keywords.py #  11 例：SEO 关键词契约（一页一主词、组合词与独立词各自出现、reader 静态+JS H1、FAQ/JSON-LD 一致、模板占位符、隐藏版本锚点、Kindle 新闻归属）
 │   └── golden.txt           #   行为基线（脚本生成，不手改）
 ├── CHANGELOG.md             # 版本历史与行为变更记录
 ├── CODE_REVIEW.md           # 代码审查标准与流程（提交前必读）
@@ -463,7 +464,7 @@ key 只在 `/home/user/site/zhipu.env`（智谱）、`/home/user/site/pollinatio
 改动代码前后跑这三条，全绿再提交（完整标准见 [CODE_REVIEW.md](CODE_REVIEW.md)）：
 
 ```bash
-python3 -m unittest discover -s tests -v    # 单测：724 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检、热点榜、英文落地页意见系统）
+python3 -m unittest discover -s tests -v    # 单测：735 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检、热点榜、英文落地页意见系统、SEO 关键词契约）
 python3 tools/review_check.py               # 审查门禁：文件/函数超限、裸 except、生成物漂移、文档脱节、版本号
 python3 tools/check_secrets.py              # 凭据扫描
 ```
@@ -514,7 +515,7 @@ python3 tools/golden_snapshot.py --write    # 更新基线
 | 位置 | 怎么看 |
 |---|---|
 | 当前版本 | [version.py](version.py) 的 `__version__`，本页顶部与 index / reader / screen / hot-topics 四个页面页脚同步显示 |
-| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.30.2` |
+| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.31.0` |
 | 线上 | `curl -s https://cheney-hub.github.io/rss-hub/feed.xml \| grep generator` |
 | 历史 | [CHANGELOG.md](CHANGELOG.md) |
 

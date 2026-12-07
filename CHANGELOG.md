@@ -6,6 +6,33 @@
 每次改动都在这里记一条。**改排版必须重跑 `tools/golden_snapshot.py --write` 更新行为基线**，
 并把「改了什么、为什么」写在这份文件里——否则下次没人知道基线是被谁动的。
 
+## [1.31.0] - 2026-12-07
+
+### **新增** RSS 新闻 / AI 新闻关键词覆盖：一页一主词，组合词与单词各自出现
+
+- 用户要求「RSS 新闻」「RSS」「新闻」「AI」「AI 新闻」及同类词都要覆盖，且组合词
+  与独立词各自出现。按两个原则重排全站：①「RSS 新闻」只归 `reader.html`，各页
+  一主词避免站内互抢；②页面 title / H1 / meta / 结构化数据同时包含精确组合词
+  （带空格与不空格写法）与独立词 `RSS`、`新闻`、`AI`。
+- 主词分配：reader=RSS 新闻；index=RSS 新闻聚合；hot-topics=新闻热点榜；
+  board=RSS 看板；screen=墨水屏新闻；subscribe=RSS 订阅；ai-brief=AI 新闻摘要；
+  ai-digest=AI 新闻精选。**Kindle 新闻只留在屏幕效果页与 Kindle 看板页**，
+  从 reader 的关键词里移除。
+- `reader.html` 静态 H1 与两处 JS 视图切换文案同步改出「RSS 新闻」；FAQ 首问
+  改为「RSS 新闻是什么？」并让 JSON-LD 与可见答案逐字一致；两个 `hasPart`
+  name 与新落地页对齐。内部锚文本（网页阅读版 / AI 摘要 / AI目光 / 近期热点）
+  按目标页新名称更新，canonical 与 sitemap 不动。
+- `Pi/ai_summary.py` / `Pi/ai_digest.py` 模板只改静态文案，`%s`/`%d`/`%%`
+  占位符数量与顺序不变；`kindle/kindle_page.py` 看板标题与 H1 改为
+  「Kindle 新闻 · RSS 头条看板」并补 meta。meta keywords 只作一致性覆盖，
+  排名主战场仍是 title / H1 / 描述 / 可见正文 / JSON-LD。
+- 新增 `tests/test_seo_keywords.py`（11 例，全仓 724 → 735）：把一页一主词、
+  组合词与独立词、reader 静态/JS H1、FAQ 与 JSON-LD 逐字一致、模板 13/10
+  占位符、隐藏版本锚点、Kindle 新闻归属都做成机器守卫。同步更新既有断言里
+  的旧文案（`返回阅读页`、`从这一小时 N 条 RSS 候选`）。
+- 发版四件套 + `AI_PAGE_VERSION` / `PAGE_VERSION` 同步 1.31.0；不动
+  `render.py` 与 `tests/golden.txt`，输出渲染基线不变。
+
 ## [1.30.2] - 2026-12-07
 
 ### **文档** 注释与文档校订（不改变任何代码行为）

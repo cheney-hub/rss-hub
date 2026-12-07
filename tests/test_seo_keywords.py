@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""SEO 关键词契约：锁住「组合词 + 独立词各自出现」与一页一主词的分工。
+
+由来：2026-12-07 用户要求覆盖「RSS 新闻 / RSS / 新闻 / AI / AI 新闻」及同类词，
+且组合词与单词都要各自出现。静态页只有 HTML、AI 页是 Pi 上的 % 格式化模板，
+改文案时很容易把精确短语改丢、或漏改 reader 的 JS 动态 H1；这里把落点做成机器检查。
+零依赖、不联网、不写真实产物。
+"""
+import json
+import os
+import re
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "Pi"))
+
+import ai_digest as AD       # noqa: E402
+import ai_summary as AS      # noqa: E402
+import hot_render as HR      # noqa: E402
+import version               # noqa: E402
+
+PAGES = ("index.html", "reader.html", "hot-topics.html", "board.html",
+         "screen.html", "subscribe.html")
+PRIMARY = {
+    "index.html": "RSS 新闻聚合",
+    "reader.html": "RSS 新闻",
+    "hot-topics.html": "新闻热点榜",
+    "board.html": "RSS 看板",
+    "screen.html": "墨水屏新闻",
+    "subscribe.html": "RSS 订阅",
+}
+# 组合词与独立词都要出现；带空格与不空格的写法并存
+TERMS = ("RSS 新闻", "RSS新闻", "AI 新闻", "AI新闻", "RSS", "新闻", "AI")
+
+
+def _read(name):
+    with open(os.path.join(ROOT, "docs", name), encoding="utf-8") as f:
+        return f.read()
+
+
+def _title(text):
+    m = re.search(r"<title>(.*?)</title>", text, re.S)
+    return m.group(1).strip() if m else ""
+
+
+def _meta(text, attr, value):
+    m = re.search(r'<meta\s+%s="%s"\s+content="([^"]*)"' %
+                  (attr, re.escape(value)), text)
+    return m.group(1) if m else ""
+
+
+def _h1(text):
+    m = re.search(r"<h1[^>]*>(.*?)</h1>", text, re.S)
+    return m.group(1).strip() if m else ""
+
+
+def _ld_blocks(text):
+    blocks = re.findall(r'<script type="application/ld\+json">\s*(.*?)\s*</script>',
+                        text, re.S)
+    return [json.loads(b) for b in blocks]
+
+
+def _slots(tpl):
+    """抽出 % 格式化占位符序列；%% 是字面百分号，裸 % 视为错误。"""
+    out, i = [], 0
+    while i < len(tpl):
+        if tpl[i] != "%":
+            i += 1
+            continue
+        n = tpl[i + 1]
+        if n == "%":
+            i += 2
+            continue
+        if n in "sd":
+            out.append(n)
+            i += 2
+            continue
+        raise AssertionError("裸 %% 出现在模板第 %d 字符" % i)
+    return "".join(out)
+
+
+class TestStaticPages(unittest.TestCase):
+    def test_reader_static_and_dynamic_h1_carry_phrase(self):
+        """静态 H1 与两处 JS 覆写必须同批含「RSS 新闻」，切视图后不回退旧词。"""
+        text = _read("reader.html")
+        self.assertIn("RSS 新闻", _h1(text))
+        dynamic = re.findall(r"h1\.textContent\s*=\s*'([^']*)'", text)
+        self.assertEqual(len(dynamic), 2)
+        for value in dynamic:
+            self.assertIn("RSS 新闻", value)
+
+    def test_each_page_has_unique_primary_keyword_in_title(self):
+        """一页一主词：title 必须含本页独占主词，八页不得全塞同一个词。"""
+        seen = set()
+        for name in PAGES:
+            title = _title(_read(name))
+            self.assertIn(PRIMARY[name], title, name)
+            seen.add(PRIMARY[name])
+        self.assertEqual(len(seen), len(PAGES))
+
+    def test_all_pages_cover_combination_and_single_terms(self):
+        """组合词与独立词各自出现：meta keywords 是唯一全站统一覆盖的清单。"""
+        for name in PAGES:
+            words = _meta(_read(name), "name", "keywords")
+            for term in TERMS:
+                self.assertIn(term, words, "%s 缺少词 %s" % (name, term))
+
+    def test_description_and_og_carry_primary_keyword(self):
+        """描述与社交卡片要接住主词，不能只有 title 命中。"""
+        for name in PAGES:
+            text = _read(name)
+            desc = _meta(text, "name", "description")
+            og_title = _meta(text, "property", "og:title")
+            og_desc = _meta(text, "property", "og:description")
+            self.assertTrue(PRIMARY[name] in og_title, name)
+            self.assertTrue("RSS 新闻" in desc or PRIMARY[name] in desc, name)
+            self.assertTrue("RSS 新闻" in og_desc or "AI 新闻" in og_desc, name)
+
+    def test_json_ld_blocks_are_valid_and_keywords_present(self):
+        """结构化数据必须可解析，且同时带组合词。"""
+        for name in PAGES:
+            blocks = _ld_blocks(_read(name))
+            self.assertTrue(blocks, name)
+            joined = " ".join(json.dumps(b, ensure_ascii=False) for b in blocks)
+            self.assertIn("RSS 新闻", joined, name)
+            self.assertIn("AI 新闻", joined, name)
+
+    def test_reader_faq_json_matches_visible_copy(self):
+        """FAQPage 的问题与答案要和可见 details 逐字一致，否则富摘要会被忽略。"""
+        text = _read("reader.html")
+        visible = [(s.strip(), p.strip()) for s, p in re.findall(
+            r"<details>\s*<summary>(.*?)</summary>\s*<p>(.*?)</p>", text, re.S)]
+        structured = []
+        for block in _ld_blocks(text):
+            if block.get("@type") != "FAQPage":
+                continue
+            for item in block.get("mainEntity", []):
+                structured.append((item["name"].strip(),
+                                   item["acceptedAnswer"]["text"].strip()))
+        self.assertTrue(visible)
+        self.assertEqual(visible, structured)
+
+    def test_haspart_names_match_target_pages(self):
+        """入口名称要跟目标页自身的新名称一致，不能留「AI 摘要 / 近期热点」。"""
+        expected = {"AI 新闻摘要", "新闻热点榜"}
+        for name in ("reader.html", "index.html"):
+            for block in _ld_blocks(_read(name)):
+                for part in block.get("hasPart", []):
+                    self.assertIn(part["name"], expected)
+        self.assertIn("AI 新闻摘要", AS.PAGE_TITLE)
+        self.assertIn("新闻热点榜", _title(_read("hot-topics.html")))
+
+
+class TestTemplatesAndAnchors(unittest.TestCase):
+    def test_ai_templates_keep_placeholder_slots(self):
+        """改文案不能动 %s/%d 顺序；%% 必须保持为字面百分号。"""
+        self.assertEqual(_slots(AS._SUMMARY_HTML_TEMPLATE),
+                         "sdsssssdsssss")
+        self.assertEqual(_slots(AD._HTML_TEMPLATE),
+                         "sdssssdsss")
+
+    def test_ai_templates_render_keyword_coverage(self):
+        """真渲染一次：组合词与独立词都要进最终 HTML。"""
+        pages = (AS.render_summary_html("摘要正文", "model", "route", "窗口", 3),
+                 AD.render_html([], "model", 0))
+        for page in pages:
+            self.assertIn("RSS 新闻", page)
+            self.assertIn("AI 新闻", page)
+            self.assertIn("RSS", page)
+            self.assertIn("新闻", page)
+            self.assertIn("AI", page)
+
+    def test_hidden_version_anchors_sync(self):
+        """hot_render.PAGE_VERSION 门禁不查，必须在此守住发版一致性。"""
+        self.assertEqual(version.__version__, AS.AI_PAGE_VERSION)
+        self.assertEqual(version.__version__, HR.PAGE_VERSION)
+
+    def test_kindle_news_stays_on_device_pages(self):
+        """Kindle 新闻只归屏幕效果页与 Kindle 看板页，不进 reader 关键词。"""
+        self.assertNotIn("Kindle 新闻", _meta(_read("reader.html"),
+                                              "name", "keywords"))
+        self.assertIn("Kindle 新闻", _meta(_read("screen.html"),
+                                           "name", "keywords"))
+        with open(os.path.join(ROOT, "kindle", "kindle_page.py"),
+                  encoding="utf-8") as f:
+            kindle_source = f.read()
+        self.assertIn("Kindle 新闻 · RSS 头条看板", kindle_source)
+
+
+if __name__ == "__main__":
+    unittest.main()

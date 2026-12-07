@@ -195,7 +195,7 @@ class TestRenderSummaryHtml(unittest.TestCase):
         page = AS.render_summary_html(
             "摘要", "gemma-x", "Cloudflare", "12-06 08:00 ~ 12-06 12:00 SGT", 7)
         self.assertIn("12-06 08:00 ~ 12-06 12:00 SGT", page)
-        self.assertIn("7 条 RSS 条目", page)
+        self.assertIn("7 条 RSS 新闻", page)
         self.assertIn("gemma-x", page)
         self.assertIn("Cloudflare", page)
 
@@ -225,7 +225,7 @@ class TestRenderSummaryHtml(unittest.TestCase):
     def test_footer_has_back_link_to_reader(self):
         """页脚要有返回阅读页的同目录相对链接（产物在 /rss 下，reader 也在 /rss 下）。"""
         page = AS.render_summary_html("摘要", "m", "Cloudflare", "窗口", 3)
-        self.assertIn('<a href="./reader.html">返回阅读页</a>', page)
+        self.assertIn('<a href="./reader.html">返回 RSS 新闻阅读页</a>', page)
 
     def test_server_output_is_deterministic(self):
         """同一入参两次渲染逐字节相同：随机只在客户端，服务端产物可缓存、可比指纹。"""
@@ -834,7 +834,7 @@ class TestBriefMain(unittest.TestCase):
         fake = mock.MagicMock(return_value="页面元信息摘要")
         self.assertEqual(self._run(env, fake), 0)
         page = open(out, encoding="utf-8").read()
-        self.assertIn("5 条 RSS 条目", page)
+        self.assertIn("5 条 RSS 新闻", page)
         self.assertIn("窗口", page)
         self.assertIn(AS.POLLINATIONS_MODEL, page)
         self.assertIn("v" + AS.AI_PAGE_VERSION, page)
