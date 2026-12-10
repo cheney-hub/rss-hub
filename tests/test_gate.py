@@ -10,7 +10,8 @@ v1.7.20 能顶替 v1.7.2……门禁是质量门禁的门禁，它自己不能�
   * 全部在临时目录里造最小仓库，绝不读写真实仓库（`RC.ROOT` 指向 tmp）；
   * 不联网、不跑真生成器、不依赖当前版本号/用例数这些会漂移的数字；
   * 每条用例只断言「严重级 + 是否命中」，不断言整段文案（文案会改）；
-  * 跨文件契约那七项（版本 / workflow / timer 节拍 / 用例数 / 快照目录 / AI 简报节拍 / 热点榜节拍）住在
+  * 跨文件契约那十项（版本 / workflow / timer 节拍 / 用例数 / 快照目录 / AI 简报节拍 /
+    热点榜节拍 / security.txt 到期 / 冷启动 Wants / AI 重点页错峰）住在
     tools/gate_contracts.py，用 `GC` 引用；`RC` 是门禁本体。
 
 跑法：
@@ -150,7 +151,8 @@ class TestGeneratedCheck(Sandbox):
 class TestVersionSync(Sandbox):
     """H9：版本号必须是「出现且精确匹配」。"""
 
-    DOCS = ("README.md", "OPERATIONS.md", "docs/index.html", "docs/screen.html")
+    DOCS = ("README.md", "OPERATIONS.md", "docs/index.html", "docs/screen.html",
+            "docs/reader.html", "docs/hot-topics.html")
 
     def _setup(self, page_text="rss-hub v1.7.2"):
         self.write("version.py", '#!/usr/bin/env python3\n__version__ = "1.7.2"\n')
@@ -172,7 +174,20 @@ class TestVersionSync(Sandbox):
         self._setup("rss-hub v1.7.20")
         rep = RC.Report()
         GC.check_version_sync(rep)
-        self.assertEqual([r[1] for r in rep.rows], ["docs/index.html", "docs/screen.html"])
+        self.assertEqual([r[1] for r in rep.rows],
+                         ["docs/index.html", "docs/screen.html",
+                          "docs/reader.html", "docs/hot-topics.html"])
+        self.assertTrue(all(r[0] == RC.REQUIRED for r in rep.rows))
+
+    def test_reader_and_hot_topics_footers_are_checked(self):
+        """reader / hot-topics 页脚漏改也必须红 —— 以前只查 index/screen 时的真实盲区。"""
+        self._setup()
+        for page in ("docs/reader.html", "docs/hot-topics.html"):
+            self.write(page, "rss-hub v1.7.1")   # 旧号，与 version.py 的 1.7.2 不一致
+        rep = RC.Report()
+        GC.check_version_sync(rep)
+        self.assertEqual([r[1] for r in rep.rows],
+                         ["docs/reader.html", "docs/hot-topics.html"])
         self.assertTrue(all(r[0] == RC.REQUIRED for r in rep.rows))
 
     def test_missing_version_file_is_required(self):
@@ -447,7 +462,9 @@ class TestContractModule(Sandbox):
 
     CHECKS = ("check_test_count_sync", "check_version_sync",
               "check_workflow_sync", "check_rotate_timer_sync",
-              "check_ai_brief_timer", "check_hot_topics_timer")
+              "check_ai_brief_timer", "check_hot_topics_timer",
+              "check_security_txt_expiry", "check_site_wants_volatile_pages",
+              "check_ai_digest_timer")
 
     def test_checks_live_in_gate_contracts(self):
         for name in self.CHECKS:

@@ -5,11 +5,11 @@
 schema 冻结：radar_schema / mode / window_end_label / top_topics / all_topics /
 degraded / degraded_reason。事件字段由 hot_core.make_event 产出，这里只做
 截断、排序结果透传与 JSON 序列化，不重新计算热度。
+产品版本不进 radar payload（架构决策 D9）：热点页版本由 docs/hot-topics.html
+页脚承担，并受 gate_contracts.VERSION_DOCS 核对。
 """
 import json
 from typing import Any, Dict, List
-
-PAGE_VERSION = "1.31.0"
 
 
 def build_payload(events: List[Dict[str, Any]], config: Dict[str, Any],

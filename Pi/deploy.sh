@@ -75,13 +75,15 @@ journal-snapshot.service journal-snapshot.timer \
 ai-digest.service ai-digest.timer \
 ai-brief.service ai-brief.timer \
 hot-topics.service hot-topics.timer \
+hot-freshness.service hot-freshness.timer \
 m-landing.service m-landing-backup.service m-landing-backup.timer"
-# 只有带 [Install] 的才能 enable：五个 oneshot（rss-build / rss-rotate /
-# journal-snapshot / ai-digest / hot-topics）都由 timer 触发，enable 它们会报
-# 「no installation config」。ai-brief.service 与 m-landing-backup.service 同理不带 [Install]。
+# 只有带 [Install] 的才能 enable：六个 oneshot（rss-build / rss-rotate /
+# journal-snapshot / ai-digest / hot-topics / hot-freshness）都由 timer 触发，
+# enable 它们会报「no installation config」。ai-brief.service 与
+# m-landing-backup.service 同理不带 [Install]。
 ENABLE_UNITS="rss-build.timer rss-rotate.timer \
 moreaix-site.service journal-snapshot.timer ai-digest.timer ai-brief.timer \
-hot-topics.timer m-landing.service m-landing-backup.timer"
+hot-topics.timer hot-freshness.timer m-landing.service m-landing-backup.timer"
 
 echo "==> 目标 ${PI_USER}@${PI_HOST}"
 # ${SITE_DIR} 一定要一起建：moreaix-site.service 的 WorkingDirectory 与
@@ -103,7 +105,7 @@ echo "==> 上传脚本"
 # hot_ai.py / hot_render.py 一起上传，漏传会让对应 service 启动即 ModuleNotFoundError。
 # Kindle 那两个渲染器虽然也落在同一个远程目录，但归 kindle/deploy.sh 传 ——
 # 两套 pipeline 各管一半，不会互相覆盖。
-for f in serve.py rotate_screen.py journal_snapshot.py ai_digest.py ai_summary.py ai_brief.py accum_update.py hot_topics.py hot_core.py hot_ai.py hot_render.py m_store.py m_filter.py m_mail.py m_backup.py m_landing.py; do
+for f in serve.py rotate_screen.py journal_snapshot.py ai_digest.py ai_summary.py ai_brief.py accum_update.py hot_topics.py hot_core.py hot_ai.py hot_render.py hot_freshness.py m_store.py m_filter.py m_mail.py m_backup.py m_landing.py; do
     "${SCP[@]}" "${HERE}/${f}" "${PI_USER}@${PI_HOST}:${REMOTE_DIR}/${f}"
 done
 

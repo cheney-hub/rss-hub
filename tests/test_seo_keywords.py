@@ -19,7 +19,6 @@ sys.path.insert(0, os.path.join(ROOT, "Pi"))
 
 import ai_digest as AD       # noqa: E402
 import ai_summary as AS      # noqa: E402
-import hot_render as HR      # noqa: E402
 import version               # noqa: E402
 
 PAGES = ("index.html", "reader.html", "hot-topics.html", "board.html",
@@ -173,10 +172,16 @@ class TestTemplatesAndAnchors(unittest.TestCase):
             self.assertIn("新闻", page)
             self.assertIn("AI", page)
 
-    def test_hidden_version_anchors_sync(self):
-        """hot_render.PAGE_VERSION 门禁不查，必须在此守住发版一致性。"""
+    def test_hidden_version_anchor_sync(self):
+        """AI 摘要页脚常量门禁查不到（Pi 不拷 version.py），在此守住发版一致性。
+
+        1.32.0 起 hot_render.PAGE_VERSION 已退休：热点页版本由 docs/hot-topics.html
+        页脚承担并纳入 gate_contracts.VERSION_DOCS，radar payload 不写产品版本（架构 D9）。
+        """
         self.assertEqual(version.__version__, AS.AI_PAGE_VERSION)
-        self.assertEqual(version.__version__, HR.PAGE_VERSION)
+        with open(os.path.join(ROOT, "Pi", "hot_render.py"), encoding="utf-8") as handle:
+            src = handle.read()
+        self.assertNotIn("PAGE_VERSION", src)   # 防死锚点复活
 
     def test_kindle_news_stays_on_device_pages(self):
         """Kindle 新闻只归屏幕效果页与 Kindle 看板页，不进 reader 关键词。"""

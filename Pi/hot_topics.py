@@ -55,7 +55,18 @@ def _run() -> int:
     window = AS.window_label(now, hours=config["window_hours"])
     items = HC.load_items(config["feed_xml"], config["accum_path"])
     recent = HC.recent_items(items, now, config["window_hours"])
-    _log("窗口 %s · 合并 %d 条 · 窗口内 %d 条" % (window, len(items), len(recent)))
+    total_recent = len(recent)
+    # 计算层截断：只取窗口内最新 1000 条送聚类。load_items 的 feed 与 accum
+    # 都按「最新在前」并入（见 ai_digest._merge_accum），截前缀即取最新，
+    # 不重排以保持既有热度并列语义。丢弃的是最早那批（半衰期 12h 后贡献 ≤25%）。
+    # 存储层 ai-accum.json 不动，reader 全天缓存仍读完整历史。
+    cap = config["input_cap"]
+    recent = recent[:cap]
+    _log("窗口 %s · 合并 %d 条 · 窗口内 %d 条 · 送聚类 %d 条（上限 %d）"
+         % (window, len(items), total_recent, len(recent), cap))
+    if total_recent > len(recent):
+        _log("输入截断：窗口内 %d 条 → 送聚类 %d 条（丢弃最早 %d 条）"
+             % (total_recent, len(recent), total_recent - len(recent)))
     if len(recent) < config["min_items"]:
         _degrade(config["out"], window, config,
                  "窗口内仅 %d 条（不足 %d）" % (len(recent), config["min_items"]))

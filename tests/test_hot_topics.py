@@ -22,6 +22,7 @@ import ai_digest as AD      # noqa: E402
 import ai_summary as AS     # noqa: E402
 import hot_ai as HA         # noqa: E402
 import hot_core as HC       # noqa: E402
+import hot_freshness as HF  # noqa: E402
 import hot_render as HR     # noqa: E402
 import hot_topics as HT     # noqa: E402
 
@@ -472,6 +473,74 @@ class TestMain(unittest.TestCase):
             self.assertEqual(payload["degraded_reason"], "两路都挂")
 
 
+class TestInputCap(unittest.TestCase):
+    """计算层输入上限：只把窗口内最新 N 条送聚类，不动存储层 ai-accum.json。"""
+
+    def test_default_cap_is_1000(self):
+        """默认值必须是 1000（用户口径），不是架构师初稿的 800。"""
+        self.assertEqual(HC.load_config()["input_cap"], 1000)
+
+    def test_cap_env_override_and_bad_values(self):
+        """环境变量可下调；空串 / 非数字 / 非正数一律回退 1000。"""
+        with mock.patch.dict(os.environ, {"AI_RADAR_INPUT_CAP": "500"}):
+            self.assertEqual(HC.load_config()["input_cap"], 500)
+        for bad in ("", "abc", "0", "-3"):
+            with mock.patch.dict(os.environ, {"AI_RADAR_INPUT_CAP": bad}):
+                self.assertEqual(HC.load_config()["input_cap"], 1000)
+
+    def test_truncates_to_latest_cap(self):
+        """窗口内 6 条、cap=3：只把最新 3 条送聚类，且是时间倒序的前 3 条。"""
+        items = [_item("稿%d" % i, minutes=i) for i in range(6)]
+        cfg = _config(out="/dev/null", input_cap=3, use_ai=False)
+        seen = {}
+
+        def fake_group(incoming, now):
+            seen["items"] = list(incoming)
+            return []
+
+        clusterer = mock.Mock()
+        clusterer.group.side_effect = fake_group
+        clusterer.mode = "keyword"
+        with mock.patch.object(HT.HC, "load_config", return_value=cfg), \
+             mock.patch.object(HT.HC, "load_items", return_value=items), \
+             mock.patch.object(HT.HC, "recent_items", return_value=items), \
+             mock.patch.object(HT.HC, "get_clusterer", return_value=clusterer):
+            self.assertEqual(HT.main(), 0)
+        self.assertEqual(len(seen["items"]), 3)
+        self.assertEqual([i["title"] for i in seen["items"]],
+                         ["稿0", "稿1", "稿2"])
+
+    def test_no_truncation_when_under_cap(self):
+        """窗口内少于 cap 时一条不截，仍正常出榜。"""
+        items = [_item("稿%d" % i, minutes=i) for i in range(4)]
+        cfg = _config(out="/dev/null", input_cap=1000, use_ai=False)
+        seen = {}
+
+        def fake_group(incoming, now):
+            seen["items"] = list(incoming)
+            return []
+
+        clusterer = mock.Mock()
+        clusterer.group.side_effect = fake_group
+        clusterer.mode = "keyword"
+        with mock.patch.object(HT.HC, "load_config", return_value=cfg), \
+             mock.patch.object(HT.HC, "load_items", return_value=items), \
+             mock.patch.object(HT.HC, "recent_items", return_value=items), \
+             mock.patch.object(HT.HC, "get_clusterer", return_value=clusterer):
+            self.assertEqual(HT.main(), 0)
+        self.assertEqual(len(seen["items"]), 4)
+
+    def test_cap_does_not_touch_storage_layer(self):
+        """截断只在 hot_topics._run 里做；_run 只读 accum（经 load_items），不写回。"""
+        src = open(os.path.join(ROOT, "Pi", "hot_topics.py"), encoding="utf-8").read()
+        self.assertIn("recent = recent[:cap]", src)
+        body = src.split("def _run")[1].split("def main")[0]
+        # 唯一的落盘是 atomic_write(config["out"])，没有对 accum_path 的写入
+        self.assertEqual(body.count("atomic_write("), 1)
+        self.assertIn('atomic_write(config["out"]', body)
+        self.assertNotIn("atomic_write(config[\"accum_path\"]", body)
+
+
 class TestAICluster(unittest.TestCase):
     """预筛截断、映射回全部成员、未覆盖簇保留、事件名生效。"""
 
@@ -659,6 +728,42 @@ class TestRouting(unittest.TestCase):
                      "_call_cloudflare_once", "Cloudflare")
         for token in forbidden:
             self.assertNotIn(token, src)
+
+
+class TestFreshness(unittest.TestCase):
+    """1.32.0：热点榜新鲜度旁路巡检 —— 只读、四种状态、恒不改产物。"""
+
+    def test_fresh_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "ai-radar.json")
+            with open(out, "w", encoding="utf-8") as handle:
+                handle.write('{"all_topics": []}')
+            status, msg = HF.check(out, now=_now())
+        self.assertEqual(status, "fresh")
+        self.assertIn("新鲜", msg)
+
+    def test_stale_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "ai-radar.json")
+            with open(out, "w", encoding="utf-8") as handle:
+                handle.write('{"all_topics": []}')
+            old = _now() - timedelta(hours=3)
+            os.utime(out, (old.timestamp(), old.timestamp()))
+            status, msg = HF.check(out, now=_now())
+        self.assertEqual(status, "stale")
+        self.assertIn("小时未更新", msg)
+
+    def test_missing_is_reported(self):
+        status, msg = HF.check("/不存在/ai-radar.json", now=_now())
+        self.assertEqual(status, "missing")
+
+    def test_bad_json_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "ai-radar.json")
+            with open(out, "w", encoding="utf-8") as handle:
+                handle.write("not json{")
+            status, _ = HF.check(out, now=_now())
+        self.assertEqual(status, "bad")
 
 
 if __name__ == "__main__":

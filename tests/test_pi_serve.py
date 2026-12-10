@@ -222,6 +222,40 @@ class TestStaticServer(unittest.TestCase):
             raw = gzip.decompress(r.read())
             self.assertEqual(raw.decode("utf-8"), self.files["big.xml"])
 
+    def test_gzip_result_is_cached_per_key(self):
+        """1.32.0：同一份未压缩字节只压一次（第二次命中压缩缓存，不经 gzip.compress）。"""
+        rt = self.server.runtime if hasattr(self, "server") else None
+        # 通过两次带 gzip 的 GET 拿到同一压缩结果；缓存命中不改变内容。
+        bodies = []
+        for _ in range(2):
+            with ask("%s/rss/big.xml" % self.base,
+                     headers={"Accept-Encoding": "gzip"}) as r:
+                self.assertEqual(r.headers.get("Content-Encoding"), "gzip")
+                bodies.append(r.read())
+        self.assertEqual(bodies[0], bodies[1])
+        self.assertEqual(gzip.decompress(bodies[1]).decode("utf-8"),
+                         self.files["big.xml"])
+
+    def test_gzip_cache_invalidates_with_body_key(self):
+        """文件更新后 stat 五元组变了，压缩缓存按 ck 失效，不会把旧内容压给新文件。"""
+        with ask("%s/rss/big.xml" % self.base,
+                 headers={"Accept-Encoding": "gzip"}) as r:
+            first = gzip.decompress(r.read()).decode("utf-8")
+        # 改写文件（mtime/size 变化 → key 变化）；finally 恢复共享文件，避免污染后续用例
+        updated = self.files["big.xml"] + "\n<!-- v2 -->\n"
+        target = os.path.join(self.root, "big.xml")
+        try:
+            with open(target, "w", encoding="utf-8", newline="") as fh:
+                fh.write(updated)
+            with ask("%s/rss/big.xml" % self.base,
+                     headers={"Accept-Encoding": "gzip"}) as r:
+                second = gzip.decompress(r.read()).decode("utf-8")
+        finally:
+            with open(target, "w", encoding="utf-8", newline="") as fh:
+                fh.write(self.files["big.xml"])
+        self.assertEqual(first, self.files["big.xml"])
+        self.assertEqual(second, updated)
+
     def test_get_text_without_gzip_header_is_plain(self):
         """没要 gzip 就发原文，且不能带 Content-Encoding（否则客户端当压缩解会坏）。"""
         with ask("%s/rss/big.xml" % self.base) as r:

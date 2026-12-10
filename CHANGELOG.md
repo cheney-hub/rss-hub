@@ -6,6 +6,54 @@
 每次改动都在这里记一条。**改排版必须重跑 `tools/golden_snapshot.py --write` 更新行为基线**，
 并把「改了什么、为什么」写在这份文件里——否则下次没人知道基线是被谁动的。
 
+## [1.32.0] - 2026-12-10
+
+### **P0** 热点榜输入上限 1000，根治深夜必超时
+
+- 只读审计发现：`group_same_story`（`Pi/hot_core.py`）的 O(n²) 骨架没被 v1.30.1
+  的上界预筛改变，只降了常数。24h 窗在当天深夜累积到 4448 条时 CPU 达 4m53s，
+  12-09 23:02 触发 `TimeoutStartSec=300`；跨零点归零只是假象，属每天复发的确定性故障。
+- 新增计算层上限 `AI_RADAR_INPUT_CAP=1000`：聚类前对窗口内条目按「最新在前」截前缀，
+  实测 1000 条约 15s。日志加「送聚类 N 条（上限 1000）」与截断行数，便于核对。
+  **这是计算层上限，与存储层 `AI_ACCUM_CAP=0` 无关**：reader 的「全天缓存」读完整
+  `ai-accum.json`，一条不丢；事件数全天稳定 35–39 组，深夜新稿排最前不会被截。
+- `moreaix-site.service` 的 `Wants` 补 `hot-topics.service`：此前冷重启后热点页静态文件在、
+  数据 404 最长近 1 小时。OPERATIONS 冷启动段同步。
+
+### **P0** 两个门禁盲区闭合
+
+- `reader.html` / `hot-topics.html` 页脚版本纳入 `gate_contracts.VERSION_DOCS` 与
+  `TestVersionSync.DOCS`：此前只查 index/screen 两页，漏改这两个页脚门禁全绿、
+  线上出现「页脚旧号 / generator 新号」分裂（`CODE_REVIEW.md` H9 早写四页却没机器核）。
+- `ai-digest.timer` 错峰到每小时 `:03`、`AccuracySec` 从 10min 收到 1min：QA 实测
+  11:00 rss-build + rss-rotate + ai-digest 三者同启 load 0.15→1.40。**07–21 每小时
+  的频率语义不变**，只是分钟避开 `:00` 的 build/rotate 与 `:02` 的 hot-topics。
+- 新增两条契约 + 反例：`check_site_wants_volatile_pages`（tmpfs 产物且不补跑的 AI 页
+  必须挂 Wants）、`check_ai_digest_timer`（错峰 :03 + AccuracySec≤1min + 不补跑）。
+
+### **P1** 三项可观测性 / 维护性改进
+
+- `security.txt` 的 `Expires` 加到期守卫：距到期不足 90 天报必改，把年度人工续期提醒
+  变成机器提醒。`serve.py` 里仍是固定日期声明（未改成动态生成，避免破坏缓存语义）。
+- `hot_render.PAGE_VERSION` 死锚点退休：它从不进产物、门禁不查，只被测试读。热点页版本
+  统一由 `docs/hot-topics.html` 页脚承担（已在 VERSION_DOCS 守卫），radar payload 不写
+  产品版本（架构决策 D9）。SEO 测试同步删除该断言并加反例防复活。
+- 新增热点榜新鲜度旁路巡检 `Pi/hot_freshness.py` + `hot-freshness.timer`（每小时 :12）：
+  `hot_topics.main()` 吞异常恒 0、降级保上期，持续失败时 `systemctl --failed` 看不到。
+  巡检只读 `os.stat` + `json.load`，超过 2 小时没更新写一行 `stale/missing/bad` 到 journal；
+  不写产物、不接 Wants、不进门禁，纯观测。deploy.sh 已注册单元与脚本。
+
+### **P2** 微优化与订正
+
+- `serve.py` 的 gzip 结果按响应缓存键缓存：此前每个带 gzip 的 GET 都对缓存里的 286KB
+  `feed.xml` 重跑 `gzip.compress(level 6)`；现在每文件版本只压一次，缓存上限仍 32 条/2MB，
+  `Vary: Accept-Encoding` 语义不变。加两例守卫（缓存命中内容一致、文件更新后按 ck 失效）。
+- 过时注释订正：`Pi/ai_digest.py`「62 个源」→64、`arrival.py` 实测口径澄清、
+  `version.py`「三处读取」→多处。日志降噪评估后**不改代码**（已知源 timeout 带源名，
+  是定位故障的唯一线索），仅在 OPERATIONS 补判断阈值说明。
+- 单测 735 → 763（新增 28 例：输入上限 5、页脚门禁 1、security 到期 5、冷启动 Wants 5、
+  AI 页错峰 6、新鲜度 4、gzip 缓存 2）。全套门禁全绿。
+
 ## [1.31.0] - 2026-12-07
 
 ### **新增** RSS 新闻 / AI 新闻关键词覆盖：一页一主词，组合词与单词各自出现

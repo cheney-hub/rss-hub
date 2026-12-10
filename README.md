@@ -1,6 +1,6 @@
 # rss-hub · RSS 聚合头条
 
-> 当前版本 **v1.31.0**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
+> 当前版本 **v1.32.0**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
 >
 > **专为 [Dot (Quote/0)](https://dot.mindreset.tech/docs/quote_0) 墨水屏设备开发**——
 > 一款基于 ESP32-C3 的 2.13 寸黑白墨水屏桌面设备。输出按它的真实显示链路做过专门适配：
@@ -145,7 +145,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── audit_source_dates.py   # 源时间戳体检：逐个源量它的发布时间能不能信
 │   ├── gate_contracts.py        # 跨文件契约：版本 / workflow 调参 / timer 节拍 / 用例数 ↔ 文档 / 快照目录
 │   └── sim_rotate.py            # 24 小时轮播仿真（新鲜度 / 覆盖率 / 名次 / 落后片数）
-├── tests/                   # 735 个用例，零依赖、不联网（数量由门禁核对，别手改）
+├── tests/                   # 763 个用例，零依赖、不联网（数量由门禁核对，别手改）
 │   ├── test_arrival.py      #   27 例：时间不可信的排序修正（失真源 + 无源时间 + 未来时间三类，谁算「首次见到」、记忆链不断、污染首见丢弃）
 │   ├── test_audit_source_dates.py # 14 例：源时间戳体检判据（共用时钟 / 逐条改时间 / 未来时间 / 时钟偏差容忍）
 │   ├── test_core.py         #   59 例：抓取与序列化的核心行为（清洗、去重、解析、轮播稳态、workflow 参数契约）
@@ -154,13 +154,14 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── test_title_layout.py #   11 例：屏幕宽度折算与标题切点（数字不分家、不留行尾逗号）
 │   ├── test_title_translate.py # 19 例：英文标题机器译文（纯英文判定、可靠性五判据、Google→MyMemory 双通道降级、缓存含旧格式兼容、title_by 通道透出、完整版独立字段、设备版正文前置/余文顺序、译文实体清洗）
 │   ├── test_rotate_edge.py  #   39 例：轮播边界（时钟错乱、池子挤兑、参数极值、屏显串防连播）
-│   ├── test_gate.py         #   80 例：门禁自身的正反用例（检查项必须能红，否则等于没有；含 AI 摘要 4 小时节拍、热点榜每小时 :02 节拍与页脚版本契约、CF 夜间档与密钥门禁规则）
-│   ├── test_hot_topics.py   #   61 例：每小时热点榜（feed+当日池按 link 去重与单边空、24h 窗含未来/坏日期/跨零点、同稿聚类保留全部成员并反证旧折叠只留一条、n-gram 2/3+停用词、label_for 覆盖≥50%、热度 0/12/24h 半衰期与排序主键、TOP_N/MIN_REPORTS、原子写前缀与异常清理、main 恒 0 的空窗/保上期/取数异常、payload 字段、AI 预筛 40×6 与成员全量映射、未覆盖簇保留、JSON 围栏/截断/越界索引、主路匿名参数、智谱备路、两路失败降级、源码零按天门闩）
+│   ├── test_gate.py         #   81 例：门禁自身的正反用例（检查项必须能红，否则等于没有；含 AI 摘要 4 小时节拍、热点榜每小时 :02 节拍、页脚版本契约、CF 夜间档与密钥门禁规则）
+│   ├── test_gate_contracts_1320.py # 16 例：1.32.0 新增契约的反例（security.txt 到期、冷启动 Wants、AI 重点页错峰；从 test_gate.py 拆出以守 1000 行硬上限）
+│   ├── test_hot_topics.py   #   70 例：每小时热点榜（feed+当日池按 link 去重与单边空、24h 窗含未来/坏日期/跨零点、同稿聚类保留全部成员并反证旧折叠只留一条、n-gram 2/3+停用词、label_for 覆盖≥50%、热度 0/12/24h 半衰期与排序主键、TOP_N/MIN_REPORTS、输入上限 1000 取最新且不动存储层、原子写前缀与异常清理、main 恒 0 的空窗/保上期/取数异常、payload 字段、AI 预筛 40×6 与成员全量映射、未覆盖簇保留、JSON 围栏/截断/越界索引、主路匿名参数、智谱备路、两路失败降级、新鲜度旁路巡检四态、源码零按天门闩）
 │   ├── test_hardening.py #   14 例：加固点回归（编码声明不可信、环境变量空串不崩、极端时间戳、清单超限不截断）
 │   ├── test_state_hygiene.py#   10 例：状态字段被写坏时的容错（列表与数值字段都不许把这一轮跑崩）
 │   ├── test_dedupe.py       #    4 例：跨源同题去重（标题身份、数字是否参与、字数门槛上下界）
 │   ├── test_golden.py       #    1 例：渲染输出与 golden.txt 按行比对（换行已归一）
-│   ├── test_pi_serve.py     #   80 例：静态服务（穿越、白名单、Host、限流、响应缓存、304、CORS、beacon、GTM 注入、差异化缓存、gzip 压缩、HSTS、security.txt）
+│   ├── test_pi_serve.py     #   82 例：静态服务（穿越、白名单、Host、限流、响应缓存、304、CORS、beacon、GTM 注入、差异化缓存、gzip 压缩与结果缓存、HSTS、security.txt）
 │   ├── test_journal_snapshot.py # 16 例：每日日志快照（落盘位置、只留 3 份、按文件名清理、原子写、24h 窗口）
 │   ├── test_ai_brief.py    #  76 例：独立新增的近 4 小时中文简报页（date_raw 窗口过滤含跨零点/未来时间/过期/坏日期/100 条上限、摘要提示词只给编号+来源+短摘要且不要求 JSON、生产三层链 Pollinations Classic 匿名→智谱 GLM（有 key 才走）→Cloudflare 兜底（仅夜间档 20-23 + 日门闩一天一次）、402/503 退避重试、新平台 POLLINATIONS_USE_KEY=1 + POLLINATIONS_API_KEY 开关与缺 key 退回匿名、智谱 thinking:{"type":"disabled"} 请求体、CF 失败保上一期、实验开关 AI_BRIEF_USE_OPENROUTER=1 才走 OpenRouter 请求体与 flint 主模型/可选覆盖/Referer+X-Title/max_tokens≥1500/429 换备模型/空 content 换备模型/主备全挂退 Cloudflare、正文清洗去围栏与 Markdown 标记、HTML 转义与段落渲染、页面元信息含窗口/条目数/通道/模型/版本与新 canonical、三层全挂或空摘要保留上一期、条目不足不硬凑、指纹未变跳过/陈旧重算、占位页、跨零点日志、temperature 默认不传/显式可选且 CF 保留）
 │   ├── test_ai_digest.py   #  66 例：AI 重点页（feed 解析、提示词按后端区分对象/数组且要求回显选中标题、模型按标题回显映射（简繁归一/空格漂移容错/相似度兜底救轻微改写/idx 兜底/同条去重/改写过线即丢）、理由抄任何标题即判无效、≤10字精华渲染端硬截断、简繁对照表格式自检、时间统一新加坡时间、_keep_top 截断、当日滚动池 token 预算送选（预算内全收/超预算只留最新前缀/预算极小至少 1 条/main 按 550 预算只送 1 条且页面候选数同步）、语义近似去重（精确折叠/保留最新/阈值可调/main 集成折叠后送 AI）、JSON 截断容错（raw_decode 救回完整对象/围栏截断/无完整对象仍抛错/_extract 截断改走抢救/parse_response 直接容错原始串）、坏数值 env 不崩 import（subprocess 走真实启动路径）、渲染（文案报候选池尺寸而非结果数）、候选池指纹跳过未变源、自 canonical、无交叉链接、Gemini/OpenAI 请求构造、JSON 抠取健壮化含模型自选键名兜底、Gemini/OpenAI 两后端兜底、调用重试（一次失败二次成功真生成/两次都失败保上一期/key 预判日志如实）、AI 返回空仍保留上一期且 rc=0）
@@ -444,6 +445,7 @@ key 只在 `/home/user/site/zhipu.env`（智谱）、`/home/user/site/pollinatio
 | `AI_ACCUM_PATH` | `/dev/shm/rss-hub/ai-accum.json` | 当日滚动池，与阅读页共用 |
 | `AI_RADAR_OUT` | `/dev/shm/rss-hub/ai-radar.json` | 热点榜数据产物（tmpfs，不进仓库） |
 | `AI_RADAR_WINDOW_HOURS` | `24` | 时间窗小时数；未来时间与坏日期丢弃 |
+| `AI_RADAR_INPUT_CAP` | `1000` | 聚类前只取窗口内最新 1000 条（计算层上限，不动 reader 全天缓存） |
 | `AI_RADAR_TOP_N` | `20` | all_topics 最多几条；top_topics 固定前 3 |
 | `AI_RADAR_MIN_REPORTS` | `2` | 单条稿不算热点，至少要几篇同事件报道 |
 | `AI_RADAR_MIN_ITEMS` | `3` | 窗口内总条目不足就保留上期 / 首次写空榜 |
@@ -464,7 +466,7 @@ key 只在 `/home/user/site/zhipu.env`（智谱）、`/home/user/site/pollinatio
 改动代码前后跑这三条，全绿再提交（完整标准见 [CODE_REVIEW.md](CODE_REVIEW.md)）：
 
 ```bash
-python3 -m unittest discover -s tests -v    # 单测：735 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检、热点榜、英文落地页意见系统、SEO 关键词契约）
+python3 -m unittest discover -s tests -v    # 单测：763 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检、热点榜、英文落地页意见系统、SEO 关键词契约）
 python3 tools/review_check.py               # 审查门禁：文件/函数超限、裸 except、生成物漂移、文档脱节、版本号
 python3 tools/check_secrets.py              # 凭据扫描
 ```
@@ -489,9 +491,11 @@ python3 tools/golden_snapshot.py --write    # 更新基线
 3. **改参数必须同步 `OPERATIONS.md` 的参数表**，门禁会检查代码里的每个环境变量是否在文档中出现过；
 4. **发版必须四件套 + AI 页版本常量**：`version.py` 加版本号 → `CHANGELOG.md` 记一条 →
    页面页脚跟上（index / reader / screen / hot-topics）→ 重跑构建更新 `docs/feed.xml` 的 `<generator>`；
-   另外 `Pi/ai_summary.py` 的 `AI_PAGE_VERSION` 与 `Pi/hot_render.py` 的 `PAGE_VERSION` 也要同步
-   （这两个页面不在仓库里拷 `version.py`）。
-   门禁会核对 README / OPERATIONS / index / screen 上的当前版本号、CHANGELOG 与 feed 的 generator。
+   另外 `Pi/ai_summary.py` 的 `AI_PAGE_VERSION` 也要同步（Pi 上不拷 `version.py`）。
+   `Pi/hot_render.py:PAGE_VERSION` 于 1.32.0 退休：热点页版本由 `docs/hot-topics.html`
+   页脚承担，radar payload 不写产品版本（架构决策 D9）。
+   门禁会核对 README / OPERATIONS / 四个 HTML 页脚（index / reader / screen / hot-topics）
+   上的当前版本号、CHANGELOG 与 feed 的 generator。
 
 ## 凭证与安全
 
@@ -515,7 +519,7 @@ python3 tools/golden_snapshot.py --write    # 更新基线
 | 位置 | 怎么看 |
 |---|---|
 | 当前版本 | [version.py](version.py) 的 `__version__`，本页顶部与 index / reader / screen / hot-topics 四个页面页脚同步显示 |
-| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.31.0` |
+| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.32.0` |
 | 线上 | `curl -s https://cheney-hub.github.io/rss-hub/feed.xml \| grep generator` |
 | 历史 | [CHANGELOG.md](CHANGELOG.md) |
 

@@ -279,6 +279,10 @@ class _Runtime:
     def __init__(self):
         self.lock = threading.Lock()
         self.cache = collections.OrderedDict()
+        # 压缩结果缓存：key 与 body() 的 ck 同源，value 是 gzip 后的字节。
+        # 1.32.0 前每次 GET 都对缓存里的 286KB feed.xml 跑 gzip.compress(level 6)，
+        # 边缘缓存虽吃掉多数请求，但回源那一下仍白耗 CPU；这里压一次复用。
+        self.gzip_cache = collections.OrderedDict()
         self.global_hits = collections.deque()
         self.ip_hits = {}
         self.sweeps = 0
@@ -345,6 +349,28 @@ class _Runtime:
             while len(self.cache) > CACHE_MAX_ENTRIES or total > CACHE_MAX_BYTES:
                 _, dropped = self.cache.popitem(last=False)
                 total -= len(dropped[1])
+        return out
+
+    def compressed(self, ck, body):
+        """按 body() 的缓存键缓存 gzip 结果：同样的未压缩字节只压一次。
+
+        ck 与 body() 完全一致（stat 五元组 + ext + token + gtm_id），所以文件一更新
+        压缩缓存也自然失效；Accept-Encoding 不进 key —— 没要 gzip 的请求根本不调这里，
+        Vary 语义仍由响应头负责，两者互不污染。命中会把条目移到最近端。
+        """
+        with self.lock:
+            hit = self.gzip_cache.get(ck)
+            if hit is not None:
+                self.gzip_cache.move_to_end(ck)
+                return hit
+        out = gzip.compress(body, _GZIP_LEVEL)
+        with self.lock:
+            self.gzip_cache[ck] = out
+            self.gzip_cache.move_to_end(ck)
+            total = sum(len(v) for v in self.gzip_cache.values())
+            while len(self.gzip_cache) > CACHE_MAX_ENTRIES or total > CACHE_MAX_BYTES:
+                _, dropped = self.gzip_cache.popitem(last=False)
+                total -= len(dropped)
         return out
 
     def log_summary(self, code):
@@ -574,7 +600,8 @@ class _StaticHandler(BaseHTTPRequestHandler):
             self.send_error(500, "Read Error")
             return
         # 缓存里存的是未压缩字节；是否压缩只在「传输」这层决定，不污染缓存。
-        body, ce = self._maybe_compress(ext, body, head_only)
+        ck = (key, ext, self.beacon_token, self.gtm_id)   # 与 _Runtime.body 同源
+        body, ce = self._maybe_compress(ext, body, head_only, ck)
         self.send_response(200)
         self.send_header("Content-Type", _content_type(target, ext))
         self.send_header("Content-Length", str(len(body)))
@@ -586,15 +613,16 @@ class _StaticHandler(BaseHTTPRequestHandler):
         if not head_only:
             self.wfile.write(body)
 
-    def _maybe_compress(self, ext, body, head_only):
+    def _maybe_compress(self, ext, body, head_only, ck):
         """传输层压缩：只压 GET、只压文本类、且压缩后确实更小才压。
 
         缓存里存的是未压缩字节，压缩与否只在「传输」这层决定，不污染缓存。
         HEAD 永远发未压缩长度（Kindle 先探大小），故 head_only 直接返回原文。
+        1.32.0 起压缩结果也进 runtime 缓存（按 ck），避免每次 GET 重复 gzip。
         """
         if head_only or not self._wants_gzip(ext):
             return body, None
-        compressed = gzip.compress(body, _GZIP_LEVEL)
+        compressed = self.runtime.compressed(ck, body)
         # 压缩后反而更大（极小或不可压的内容）就别压了
         if len(compressed) < len(body):
             return compressed, "gzip"

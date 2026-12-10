@@ -4,9 +4,12 @@ Description=Run AI digest hourly (07:00–21:00, off at night)
 [Timer]
 # 白天每小时触发一次（07:00–21:00），夜间 22:00–06:00 不跑——与「当日滚动池」设计匹配：
 # 每小时从「今天见过的全部条目」里挑最新的 20 条，让重点页每小时刷新。
+# 1.32.0 错峰：分钟从 :00 挪到 :03，避开 :00 的 rss-build/rss-rotate 与 :02 的
+# hot-topics 三方撞车（QA 实测 11:00 三者同启 load 0.15→1.40）。频率仍是每小时不变。
+# AccuracySec 从 10min 收到 1min：10min 会把 :03 重新抖回 :00/:02，等于没改。
 # 不 Persistent：重启后若错过某次，下一次到点再跑，不补跑（避免重复消耗配额）。
-OnCalendar=*-*-* 07..21:00:00
-AccuracySec=10min
+OnCalendar=*-*-* 07..21:03:00
+AccuracySec=1min
 Persistent=false
 
 [Install]

@@ -1,6 +1,6 @@
 # 运维手册
 
-当前版本 **v1.31.0**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
+当前版本 **v1.32.0**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
 
 ## 日常操作
 
@@ -110,6 +110,7 @@ python3 tools/gen_minute_workflow.py 13
 | `FEED_XML` | `/dev/shm/rss-hub/feed.xml` | **只有树莓派 / 热点榜**：完整版 feed 路径，每 5 分钟（白天）/ 每小时（夜间）重建，窗口取其中最新 120 条；文件缺失或 XML 坏掉按空处理，不崩 |
 | `AI_RADAR_OUT` | `/dev/shm/rss-hub/ai-radar.json` | **只有树莓派 / 热点榜**：数据产物（tmpfs），由 `moreaix-site` 的 `/rss` 别名暴露；静态页 `hot-topics.html` 以 `no-store` + 时间戳查询串读取，不走强缓存 |
 | `AI_RADAR_WINDOW_HOURS` | `24` | **热点榜**：时间窗小时数。未来时间与不可解析日期按 `ai_summary.filter_recent_items` 统一丢弃；窗口文案由 `ai_summary.window_label` 生成 |
+| `AI_RADAR_INPUT_CAP` | `1000` | **热点榜**：聚类前对 24h 窗内条目按时间倒序只取最新 N 条（默认 1000）。`group_same_story` 量级仍是 O(n²)（CPU ≈ 15.24e-6 × n²），2026-12-09 实测不截断时深夜累积到 4448 条触发 300s 超时；截断到 1000 条约 15s，且事件数全天稳定 35–39 组、深夜新稿排最前不会被截。**这是计算层上限，与存储层 `AI_ACCUM_CAP=0` 无关**：reader 的「全天缓存」读完整 `ai-accum.json`，一条不丢 |
 | `AI_RADAR_TOP_N` | `20` | **热点榜**：`all_topics` 最多几条；`top_topics` 固定取前 3。服务端排好序，页面不重排 |
 | `AI_RADAR_MIN_REPORTS` | `2` | **热点榜**：单条稿不算热点，一个事件至少要有几篇同事件报道才进榜 |
 | `AI_RADAR_MIN_ITEMS` | `3` | **热点榜**：窗口内总条目不足就降级。有上期 `ai-radar.json` 则一字节不碰，首次写 `degraded=true` 的空榜，不留白 |
@@ -123,6 +124,14 @@ python3 tools/gen_minute_workflow.py 13
 | `GMAIL_USER` | 空（由 `m-landing.env` 可选注入） | **只有树莓派 / m.moreaix.com 意见系统的可选直发通道**：本机 SMTP 发信用的完整 Gmail 地址。写在 `/home/user/site/m-landing.env`（600，不进仓库），由 `m-landing.service` 的 `EnvironmentFile=-` 可选加载；代码里只 `os.environ.get`，绝不落地源码或日志。缺它不影响页面启动，意见走外部邮件协议转发 |
 | `GMAIL_APP_PASSWORD` | 空（由 `m-landing.env` 可选注入） | **只有树莓派 / m.moreaix.com 意见系统的可选直发通道**：Gmail 两步验证下生成的 16 位应用专用密码，不是账号登录密码。同在 `m-landing.env`（600，不进仓库）。v1.29.1 起**不再 fail-fast**：缺这个变量服务照常启动，只是不启用本机 SMTP；正常投递由外部转发任务完成。日志只记发信 id / 状态 / 异常类名，不记密码或正文 |
 | `IDEA_MAIL_TO` | `cheneywong@gmail.com` | **只有树莓派 / m.moreaix.com 意见系统**：意见通知收件人。改收件地址只改这里，不用改代码；默认值必须与 `m_mail.py` 的 `os.environ.get` 一致（门禁核对） |
+
+**热点榜静默失败的旁路巡检（1.32.0）**：`hot_topics.main()` 吞异常恒返回 0、降级时
+「有上期就一字节不碰」，所以持续性失败时 `systemctl --failed` 看不到、`ai-radar.json`
+会静默停在最后一期。`hot-freshness.timer` 每小时 :12 调只读脚本 `hot_freshness.py`，
+只做 `os.stat` + `json.load`，超过 2 小时没更新就往 journal 写一行 `stale/missing/bad`；
+不写产物、不接 Wants、不进门禁，纯观测。排障命令：
+`journalctl -u hot-freshness.service -n 20 --no-pager`。看到 `stale` 再去查
+`journalctl -u hot-topics.service` 找根因。
 
 
 设备版还自动做了五件事，不用配：标题转纯文本（emoji / 箭头 / 零宽字符全摘掉）、
@@ -213,7 +222,9 @@ git commit -m "revert feed" && git push
   `screen.html`，部署时上传、`moreaix-site` 启动时复制进内存盘）。
 
 **重启行为**：`/dev/shm` 开机即空。各单元的 `ExecStartPre` 会重建目录，
-`moreaix-site` 的 `[Unit] Wants=rss-build.service` 顺带拉起一轮抓取，
+`moreaix-site` 的 `[Unit] Wants=rss-build.service ai-digest.service ai-brief.service hot-topics.service`
+顺带拉起一轮抓取与三个 AI 产物补页（hot-topics 于 1.32.0 补入：此前冷重启后
+`ai-radar.json` 缺失、热点页会空近 1 小时），
 所以空窗大约是一次构建（30～45 秒），不是一整个 5 分钟节拍。
 代价是**轮播游标重置一次**（可能重复播一条）；Kindle 端会保留上一张图。
 
@@ -401,7 +412,7 @@ SD 卡仍有极低频的非 journald 写入：`btmp` / `wtmp`（登录记录，�
 | OpenRouter Free Tier | **实验可选位，默认关闭**（`AI_BRIEF_USE_OPENROUTER=0`） | 免费模型 `recursive/flint-v1.1:free`，备模型 `baidu/ernie-5.5-flash-preview:free` / `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`。真机实测 reasoning 膨胀烧光 token（`content=None / finish_reason=length`）、flint 强制思考无法关闭、免费日额度 429，**不建议生产开启** |
 | Cloudflare Tunnel | 公网出口（`moreaix.com/rss/...`） | 免费隧道；静态页经本机 `serve.py` 的 `/rss` 别名暴露 |
 | GitHub Actions / GitHub Pages | 完整版 `feed.xml` 与静态页的 CI / 发布 | 免费额度；Pi 侧产物不进仓库，AI 摘要页只在 Pi 生成 |
-| Pi 本机 `/dev/shm` tmpfs | `ai-accum.json`、`ai-brief.html`、`feed.xml` 等运行中产物 | 内存盘、零 SD 写入；**重启即清空**，但 `moreaix-site.service` 的 `Wants=` 会立即拉起 rss-build / ai-digest / ai-brief 补页，下一档 timer 再刷新 |
+| Pi 本机 `/dev/shm` tmpfs | `ai-accum.json`、`ai-brief.html`、`feed.xml` 等运行中产物 | 内存盘、零 SD 写入；**重启即清空**，但 `moreaix-site.service` 的 `Wants=` 会立即拉起 rss-build / ai-digest / ai-brief / hot-topics 补页，下一档 timer 再刷新 |
 
 **key 存放与权限（日志一律不打印 key）**：智谱 `ZHIPU_API_KEY`（或别名 `BIGMODEL_API_KEY`）在 `/home/user/site/zhipu.env`，新平台 `POLLINATIONS_API_KEY` 在 `/home/user/site/pollinations.env`，Cloudflare token 在 `/home/user/site/llm.env`，实验链 `OPENROUTER_API_KEY` 在 `/home/user/site/openrouter.env`——**均权限 600、不进仓库**，由 `EnvironmentFile=-` 注入，缺文件时服务照常启动、对应层跳过或走「保上一期」。Pollinations Classic 匿名档无需 key。**用户已决定轮换已暴露的 key，新 key 由用户自己写进 Pi，不经对话**。
 
@@ -721,7 +732,10 @@ curl -s https://cheney-hub.github.io/rss-hub/feed.xml | grep -c "<item>"     # �
 - `403` → 反爬，先试镜像，不行就删；
 - `超时` → 源站慢或墙外不可达；
 - `未解析到条目` / `XML 解析失败` → 返回的是 HTML 拦截页；
-- `[回退]` 频繁出现 → 该源长期不稳定，建议替换。
+- `[回退]` 频繁出现 → 该源长期不稳定，建议替换。已知不稳源（华尔街见闻 / 日经中文网 /
+  RSSHub 公共实例）每轮各 Timeout 一行属预期，日志里带具体源名，是定位「哪个源挂了」
+  的唯一线索，刻意不聚合降噪。`journalctl -u rss-build.service --since today | grep -c timeout`
+  日计稳定在百级（2026-12-10 全天约 97 行）；若暴涨到 >500 再评估按源汇总。
 
 ### 7. 条目重复
 

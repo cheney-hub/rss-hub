@@ -6,10 +6,14 @@ After=network-online.target
 # 22:00–07:00 之间重启后它不会自己补跑，AI 页会 404 到次日 07:00（sitemap 仍列它 daily）。
 # 1.27.0 起同时拉 ai-brief.service 补回新增的 4 小时简报页：ai-brief.timer 同样
 # Persistent=false，重启后不立刻补页会 404 到下一个整点（最长约 4 小时）。
+# 1.32.0 补上 hot-topics.service：热点榜 timer 每小时 :02、Persistent=false，
+# ai-radar.json 在 volatile 的 /dev/shm，冷重启后静态页在但数据 404，
+# 最坏持续近 1 小时（若重启紧接 :02 之后）。它走匿名 Pollinations→智谱→关键词兜底，
+# 不碰按天门闩，重启补跑一次不烧 CF/智谱名额。
 # Wants 是弱依赖：任一 AI 页生成失败（缺 key / 超时走兜底）不会拖垮站点本身。
 # 不用 ExecStartPost 里的 systemctl —— 服务以普通用户运行，polkit 会回
 # "Interactive authentication required"（部署实测），加了 sudo 又被 NoNewPrivileges 挡。
-Wants=network-online.target rss-build.service ai-digest.service ai-brief.service
+Wants=network-online.target rss-build.service ai-digest.service ai-brief.service hot-topics.service
 
 [Service]
 Type=simple

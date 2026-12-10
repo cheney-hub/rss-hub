@@ -579,9 +579,9 @@ def main():
     它是给「只想快速看风格」的场景用的，跳过哪三项写在用法里，别让人以为
     它只跳过生成物那一条（以前注释就是这么写的，理由还错：生成物检查根本不用 git）。
 
-    七项「跨文件契约」检查在 tools/gate_contracts.py（文档↔代码↔CI/单元文件），
+    十项「跨文件契约」检查在 tools/gate_contracts.py（文档↔代码↔CI/单元文件），
     那里反过来要用本模块的 Report / read / ROOT，所以只能**延迟 import**：
-    两边都在模块级 import 会成环。import 失败要留一条必改，不能让这七项静默消失。
+    两边都在模块级 import 会成环。import 失败要留一条必改，不能让这十项静默消失。
     """
     args = sys.argv[1:]
     strict = "--strict" in args
@@ -591,8 +591,8 @@ def main():
     except Exception as e:
         GC = None
         rep.add(REQUIRED, "tools/gate_contracts.py", 0,
-                "契约检查模块加载失败（%s: %s），版本/workflow/三处节拍/用例数/快照目录七项没查"
-                % (type(e).__name__, e))
+                "契约检查模块加载失败（%s: %s），版本/workflow/节拍/用例数/快照目录/"
+                "security到期/冷启动Wants 十项没查" % (type(e).__name__, e))
 
     count, total_lines = scan_sources(rep)
     print("代码审查门禁 · %s" % os.path.basename(ROOT))
@@ -612,6 +612,9 @@ def main():
         GC.check_hot_topics_timer(rep)
         GC.check_version_sync(rep)
         GC.check_journal_snapshot_dir(rep)
+        GC.check_security_txt_expiry(rep)
+        GC.check_site_wants_volatile_pages(rep)
+        GC.check_ai_digest_timer(rep)
     return print_report(rep, strict)
 
 

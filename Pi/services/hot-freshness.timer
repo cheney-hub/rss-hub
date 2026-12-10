@@ -1,0 +1,13 @@
+[Unit]
+Description=Check ai-radar.json freshness hourly (read-only, log only)
+
+[Timer]
+# 每小时 :12 查一次产物新鲜度：hot-topics 在 :02 跑、AI 调用最坏几分钟，
+# :12 已留出足够余量；若超过 2 小时没更新就往 journal 写一行 stale。
+# Persistent=false：巡检是旁路观测，停机期间错过就错过，不补跑。
+OnCalendar=*-*-* *:12:00
+AccuracySec=1min
+Persistent=false
+
+[Install]
+WantedBy=timers.target

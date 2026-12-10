@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """跨文件契约检查：真源分散在两个文件里的那些约定，由这个模块核对。
 
-从 tools/review_check.py 拆出来的四项，加上后续新增的三项，共七项：当初那个
+从 tools/review_check.py 拆出来的四项，加上后续新增的六项，共十项：当初那个
 文件超过它自己定的 750 行提醒线才拆，前四项搬走后回到提醒线以内（当前具体行数
 以 `tools/review_check.py` 为准，别在这里写死）：
 
@@ -13,6 +13,9 @@
   * check_journal_snapshot_dir—— 每日快照目录：单元 Environment ↔ 脚本默认值，且必须持久
   * check_ai_brief_timer    —— AI 简报新页 timer：每 4 小时整点，且不补跑
   * check_hot_topics_timer —— 热点榜 timer：每小时 02 分，且不补跑
+  * check_security_txt_expiry —— security.txt 的 Expires 距到期不足 90 天报必改
+  * check_site_wants_volatile_pages —— tmpfs 产物且不补跑的 AI 页须挂 moreaix-site Wants
+  * check_ai_digest_timer   —— AI 重点页 timer：07–21 每小时、错峰到 :03、不补跑
 
 为什么按「跨文件契约」这条线切，而不是按行随便切：这几项查的都是**两份文件
 有没有对上**，改哪一条都能一眼看出该放哪边；前四项还有一个共性——解析不出来就
@@ -30,11 +33,15 @@ RC.ROOT 指到临时目录，绑成局部常量就失效了。
 import os
 import re
 import unittest
+from datetime import datetime, timedelta, timezone
 
 import review_check as RC
 
-# 版本号必须出现在这几处页面上（人一眼能看到的地方），漏一处就是发版漏了
-VERSION_DOCS = ("README.md", "OPERATIONS.md", "docs/index.html", "docs/screen.html")
+# 版本号必须出现在这几处页面上（人一眼能看到的地方），漏一处就是发版漏了。
+# 2026-12-10 补齐 reader/hot-topics 两个页脚：CODE_REVIEW H9 早就写了「四页页脚」，
+# 但这里和测试此前只查 index/screen，漏改这两页门禁全绿、线上出现页脚旧号分裂。
+VERSION_DOCS = ("README.md", "OPERATIONS.md", "docs/index.html", "docs/screen.html",
+                "docs/reader.html", "docs/hot-topics.html")
 # 发版四件套的另两件：CHANGELOG 顶部与已发布 feed.xml 的 <generator>。
 # 与 VERSION_DOCS 不同，这两份**缺席不报**（沙箱最小仓库没有它们，且部分仓库形态
 # 确实不发布 feed.xml）；只在其存在时做等值核对——「存在但漂移」正是要抓的。
@@ -515,5 +522,119 @@ def check_hot_topics_timer(rep):
     if not re.search(r"^\s*Persistent\s*=\s*false\s*$", text, re.M | re.I):
         rep.add(RC.REQUIRED, HOT_TOPICS_TIMER, 0,
                 "Persistent 必须为 false：补跑会用过期窗口覆盖新榜并白烧 AI 调用")
+
+
+# ---- 1.32.0：security.txt 的 Expires 到期提醒 ----
+# RFC 9116 要求 security.txt 必须未过期。serve.py 里是硬编码日期（故意不写成
+# 「今天+1年」——那会让响应每次请求都变、失去固定声明意义，见 serve.py 注释），
+# 于是每年得靠人记得往后推。这里把它变成机器提醒：离到期不足 90 天报必改。
+SERVE_PY = "Pi/serve.py"
+SECURITY_EXPIRES_WARN_DAYS = 90
+_RE_SECURITY_EXPIRES = re.compile(
+    r'^\s*"Expires:\s*(\d{4}-\d{2}-\d{2})T[\d:.]+Z\\n"', re.M)
+
+
+def check_security_txt_expiry(rep):
+    """security.txt 的 Expires 距今天不足 90 天（或已过）→ 必改，提醒续期。
+
+    解析不出来（文件缺失、写法换了）一律报必改：检查完成不了不能静默变成通过。
+    只查 serve.py 里的字面声明，不查线上响应——线上是同一份代码的运行时注入。
+    """
+    path = os.path.join(RC.ROOT, *SERVE_PY.split("/"))
+    if not os.path.exists(path):
+        rep.add(RC.REQUIRED, SERVE_PY, 0, "找不到 serve.py，无法核对 security.txt 到期日")
+        return
+    m = _RE_SECURITY_EXPIRES.search(RC.read(path))
+    if not m:
+        rep.add(RC.REQUIRED, SERVE_PY, 0,
+                "SECURITY_TXT 里找不到可解析的 Expires: YYYY-MM-DD 字面日期；"
+                "硬编码日期写法变了，到期提醒会静默失效")
+        return
+    try:
+        expiry = datetime.strptime(m.group(1), "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    except ValueError:
+        rep.add(RC.REQUIRED, SERVE_PY, 0, "security.txt 的 Expires 日期格式不合法")
+        return
+    days_left = (expiry - datetime.now(timezone.utc)).days
+    if days_left < SECURITY_EXPIRES_WARN_DAYS:
+        rep.add(RC.REQUIRED, SERVE_PY, 0,
+                "security.txt 的 Expires 只剩 %d 天（阈值 %d），请往后推一年续期；"
+                "过期后 RFC 9116 视为无效声明"
+                % (days_left, SECURITY_EXPIRES_WARN_DAYS))
+
+
+# ---- 1.32.0：冷重启补页契约 ----
+# /dev/shm 是 tmpfs，冷重启即空；timer Persistent=false 的 AI 页不会自行补跑，
+# 必须挂进 moreaix-site 的 Wants 才能冷启动补页。1.27/1.28 加新单元时漏挂过一次，
+# 这里按「产物在 /dev/shm 且 timer 不补跑」的谓词自动核对，新增同类单元忘了挂就红。
+SITE_UNIT = "Pi/services/moreaix-site.service"
+VOLATILE_AI_UNITS = ("ai-digest.service", "ai-brief.service", "hot-topics.service")
+_RE_WANTS = re.compile(r"^\s*Wants\s*=\s*(.+?)\s*$", re.M)
+_RE_PERSISTENT_FALSE = re.compile(r"^\s*Persistent\s*=\s*false\s*$", re.M | re.I)
+
+
+def check_site_wants_volatile_pages(rep):
+    """Persistent=false 且产物在 /dev/shm 的 AI 页，必须出现在 moreaix-site 的 Wants 中。"""
+    path = os.path.join(RC.ROOT, *SITE_UNIT.split("/"))
+    if not os.path.exists(path):
+        rep.add(RC.REQUIRED, SITE_UNIT, 0, "找不到 moreaix-site.service，无法核对冷启动补页契约")
+        return
+    text = RC.read(path)
+    m = _RE_WANTS.search(text)
+    if not m:
+        rep.add(RC.REQUIRED, SITE_UNIT, 0, "Wants= 缺失：冷重启后 /dev/shm 为空，AI 页会 404")
+        return
+    wants = set(m.group(1).split())
+    lineno = text[:m.start()].count("\n") + 1
+    for name in VOLATILE_AI_UNITS:
+        unit = os.path.join(RC.ROOT, "Pi", "services", name)
+        timer = unit.replace(".service", ".timer")
+        if not (os.path.exists(unit) and os.path.exists(timer)):
+            rep.add(RC.REQUIRED, SITE_UNIT, lineno, "%s 或对应 timer 缺失，无法核对补页契约" % name)
+            continue
+        if "/dev/shm" not in RC.read(unit):
+            continue                      # 产物已迁出易失目录 → 契约不再适用
+        if not _RE_PERSISTENT_FALSE.search(RC.read(timer)):
+            continue                      # Persistent=true 会自行补跑，无需 Wants 兜底
+        if name not in wants:
+            rep.add(RC.REQUIRED, SITE_UNIT, lineno,
+                    "Wants 缺 %s：它 Persistent=false 且产物在 /dev/shm，"
+                    "冷重启后该页最长近 1 小时 404" % name)
+
+
+# ---- 1.32.0：AI 重点页的错峰节拍 ----
+# 频率仍是 07–21 每小时；分钟挪到 :03 避开 :00 的 build/rotate 与 :02 的 hot-topics。
+# AccuracySec 必须 ≤1min，否则 10min 的抖动会把 :03 重新抖回 :00/:02，等于没改。
+AI_DIGEST_TIMER = "Pi/services/ai-digest.timer"
+AI_DIGEST_MINUTE = 3
+_RE_DIGEST_CAL = re.compile(r"^\s*OnCalendar\s*=\s*\*-\*-\*\s+(\d+)\.\.(\d+):(\d{2}):00\s*$", re.M)
+_RE_ACCURACY = re.compile(r"^\s*AccuracySec\s*=\s*(\d+)\s*(s|min|h)?\s*$", re.M)
+
+
+def check_ai_digest_timer(rep):
+    """ai-digest.timer 必须 07–21 每小时、错峰到 :03、AccuracySec≤1min、不补跑。"""
+    path = os.path.join(RC.ROOT, *AI_DIGEST_TIMER.split("/"))
+    if not os.path.exists(path):
+        rep.add(RC.REQUIRED, AI_DIGEST_TIMER, 0, "找不到 ai-digest.timer，无法核对白天节拍")
+        return
+    text = RC.read(path)
+    m = _RE_DIGEST_CAL.search(text)
+    if not m:
+        rep.add(RC.REQUIRED, AI_DIGEST_TIMER, 0,
+                "OnCalendar 应为 *-*-* 07..21:03:00（频率不变、分钟错峰）")
+        return
+    if (m.group(1), m.group(2)) != ("07", "21"):
+        rep.add(RC.REQUIRED, AI_DIGEST_TIMER, 0, "白天 07–21 每小时的语义不能改")
+    if int(m.group(3)) != AI_DIGEST_MINUTE:
+        rep.add(RC.REQUIRED, AI_DIGEST_TIMER, 0,
+                "分钟必须错峰到 :03，避开 :00 的 build/rotate 与 :02 的 hot-topics")
+    a = _RE_ACCURACY.search(text)
+    unit = (a.group(2) or "s") if a else "s"
+    secs = (int(a.group(1)) if a else 60) * (60 if unit == "min" else 3600 if unit == "h" else 1)
+    if secs > 60:
+        rep.add(RC.REQUIRED, AI_DIGEST_TIMER, 0,
+                "AccuracySec 必须 ≤1min，否则随机抖动会把 :03 重新抖回 :00/:02")
+    if not _RE_PERSISTENT_FALSE.search(text):
+        rep.add(RC.REQUIRED, AI_DIGEST_TIMER, 0, "Persistent 必须为 false（不补跑、不重复烧额度）")
 
 
