@@ -23,6 +23,10 @@ import version               # noqa: E402
 
 PAGES = ("index.html", "reader.html", "hot-topics.html", "board.html",
          "screen.html", "subscribe.html")
+# 首页指引里指向的两张 AI 页是 Pi 运行时产物，不在 docs/ 里；由对应脚本的
+# 输出路径证明它们真的会被发布，而不是把幻觉地址写进指引。
+GENERATED_PAGES = {"ai-brief.html": "ai_brief.py", "ai-digest.html": "ai_digest.py"}
+KINDLE_URL = "https://" + "moreaix.com/kindle/"
 PRIMARY = {
     "index.html": "RSS 新闻聚合",
     "reader.html": "RSS 新闻",
@@ -81,7 +85,44 @@ def _slots(tpl):
     return "".join(out)
 
 
+def _index_guide():
+    """首页那张浏览指引卡：从卡片起点切到下一张卡，避免嵌套 div 截断。"""
+    text = _read("index.html")
+    return text.split('<div class="card guide">', 1)[1].split('<div class="card pros">', 1)[0]
+
+
 class TestStaticPages(unittest.TestCase):
+    def test_index_guide_links_all_browsing_entries(self):
+        """指引卡必须覆盖「读头条 / 看 AI / 看可视化 / 手机订阅」四条路。"""
+        guide = _index_guide()
+        self.assertIn("网页浏览指引", guide)
+        self.assertEqual(len(re.findall(r"<li>", guide)), 4)
+        for target in ("./reader.html", "./ai-brief.html", "./ai-digest.html",
+                       "./hot-topics.html", "./board.html", "./screen.html",
+                       "./subscribe.html"):
+            self.assertIn('href="%s"' % target, guide, target)
+        self.assertIn('href="%s"' % KINDLE_URL, guide)
+
+    def test_index_guide_targets_are_real_pages(self):
+        """指引里写出去的相对链接必须真有页面，不能是 SEO 文案里的幻觉地址。"""
+        guide = _index_guide()
+        targets = re.findall(r'href="\./([\w.-]+\.html)"', guide)
+        self.assertTrue(targets)
+        for name in targets:
+            if name in GENERATED_PAGES:
+                path = os.path.join(ROOT, "Pi", GENERATED_PAGES[name])
+                with open(path, encoding="utf-8") as f:
+                    self.assertIn("/dev/shm/rss-hub/" + name, f.read(), name)
+            else:
+                self.assertTrue(os.path.exists(os.path.join(ROOT, "docs", name)), name)
+
+    def test_index_guide_comes_before_copy_links(self):
+        """指引要在复制链接之前先告诉人「网页上能看什么」，且所指头条区有标题。"""
+        text = _read("index.html")
+        self.assertLess(text.index('<div class="card guide">'),
+                        text.index("复制订阅地址"))
+        self.assertIn("<b>最新头条</b>", text)
+
     def test_reader_static_and_dynamic_h1_carry_phrase(self):
         """静态 H1 与两处 JS 覆写必须同批含「RSS 新闻」，切视图后不回退旧词。"""
         text = _read("reader.html")

@@ -75,6 +75,11 @@
        border-radius:6px;padding:1px 7px;font-size:11px;margin-right:6px}
   .pros ul{margin:8px 0 0;padding-left:18px;color:var(--sub);font-size:13px;line-height:1.9}
   .pros b{color:var(--text)}
+  .guide ol{margin:10px 0 0;padding-left:20px;color:var(--sub);font-size:13.5px;line-height:1.85}
+  .guide li{padding:4px 0;border-bottom:0}
+  .guide b,.guide a{color:var(--text)}
+  .guide a{border-bottom:1px solid var(--accent)}
+  .guide a:hover{color:var(--accent)}
   .foot{color:var(--sub);font-size:12px;text-align:center;margin-top:26px}
 </style>
 </head>
@@ -83,6 +88,17 @@
   <h1>RSS 聚合头条</h1>
   <div class="sub">RSS 新闻聚合 · 打开用中文看全球新闻 · 最快获取最新新闻：白天最快每 5 分钟刷新一轮 · 每源 5 条、去重后按发布时间取最新 120 条（正文全文不截断）· GitHub 每天 3 次重建（北京 08/13/18）· 设备版每 5 分钟更新、优先播最新</div>
   <div class="sub">本项目是免费的 AI 新闻平台，专为 <a href="https://dot.mindreset.tech/docs/quote_0">Dot (Quote/0) 墨水屏设备</a>开发，标题已按墨水屏显示优化；完整版同样兼容任意 RSS 阅读器。</div>
+
+  <div class="card guide">
+    <b>网页浏览指引</b>
+    <ol>
+      <li><b>看最新头条</b>：本页往下的「最新头条」按发布时间倒序，点标题直达原文；按来源与时间细读，去 <a href="./reader.html">RSS 新闻阅读页</a>。</li>
+      <li><b>看 AI 整理</b>：<a href="./ai-brief.html">AI 新闻摘要</a>每 4 小时成稿，<a href="./ai-digest.html">AI 新闻精选</a>白天每小时更新，<a href="./hot-topics.html">新闻热点榜</a>每小时归并同事件。</li>
+      <li><b>看可视化与设备效果</b>：<a href="./board.html">RSS 看板实时图</a>看全天的发布节奏，<a href="./screen.html">屏幕效果</a>与 <a href="https://moreaix.com/kindle/">Kindle 看板</a>看墨水屏上实际显示的样子。</li>
+      <li><b>在手机上长期订阅</b>：用下面的「复制订阅地址」粘贴到 RSS 阅读器；iPhone 用户按 <a href="./subscribe.html">用 iPhone 订阅</a> 的图文步骤操作。</li>
+    </ol>
+    <div class="meta">所有页面免费、无需注册；点上面的链接会打开对应页面，原页随时可返回。</div>
+  </div>
 
   <div class="card pros">
     <b>平台优势</b>
@@ -140,6 +156,7 @@
   </div>
 
   <div class="card">
+    <b>最新头条</b>
     <ul id="list"><li class="meta">正在载入…</li></ul>
   </div>
 
@@ -153,7 +170,7 @@
     <a href="./board.html">RSS 看板实时图</a> ·
     <a href="./subscribe.html">用 iPhone 订阅</a> ·
     <a href="https://github.com/cheney-hub/rss-hub">源码仓库</a>
-    <div style="margin-top:6px">rss-hub v1.32.0 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
+    <div style="margin-top:6px">rss-hub v1.32.1 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
   </div>
 </div>
 
