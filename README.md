@@ -1,6 +1,6 @@
 # rss-hub · RSS 聚合头条
 
-> 当前版本 **v1.32.1**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
+> 当前版本 **v1.32.2**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
 >
 > **专为 [Dot (Quote/0)](https://dot.mindreset.tech/docs/quote_0) 墨水屏设备开发**——
 > 一款基于 ESP32-C3 的 2.13 寸黑白墨水屏桌面设备。输出按它的真实显示链路做过专门适配：
@@ -145,7 +145,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── audit_source_dates.py   # 源时间戳体检：逐个源量它的发布时间能不能信
 │   ├── gate_contracts.py        # 跨文件契约：版本 / workflow 调参 / timer 节拍 / 用例数 ↔ 文档 / 快照目录
 │   └── sim_rotate.py            # 24 小时轮播仿真（新鲜度 / 覆盖率 / 名次 / 落后片数）
-├── tests/                   # 766 个用例，零依赖、不联网（数量由门禁核对，别手改）
+├── tests/                   # 767 个用例，零依赖、不联网（数量由门禁核对，别手改）
 │   ├── test_arrival.py      #   27 例：时间不可信的排序修正（失真源 + 无源时间 + 未来时间三类，谁算「首次见到」、记忆链不断、污染首见丢弃）
 │   ├── test_audit_source_dates.py # 14 例：源时间戳体检判据（共用时钟 / 逐条改时间 / 未来时间 / 时钟偏差容忍）
 │   ├── test_core.py         #   59 例：抓取与序列化的核心行为（清洗、去重、解析、轮播稳态、workflow 参数契约）
@@ -156,7 +156,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── test_rotate_edge.py  #   39 例：轮播边界（时钟错乱、池子挤兑、参数极值、屏显串防连播）
 │   ├── test_gate.py         #   81 例：门禁自身的正反用例（检查项必须能红，否则等于没有；含 AI 摘要 4 小时节拍、热点榜每小时 :02 节拍、页脚版本契约、CF 夜间档与密钥门禁规则）
 │   ├── test_gate_contracts_1320.py # 16 例：1.32.0 新增契约的反例（security.txt 到期、冷启动 Wants、AI 重点页错峰；从 test_gate.py 拆出以守 1000 行硬上限）
-│   ├── test_hot_topics.py   #   70 例：每小时热点榜（feed+当日池按 link 去重与单边空、24h 窗含未来/坏日期/跨零点、同稿聚类保留全部成员并反证旧折叠只留一条、n-gram 2/3+停用词、label_for 覆盖≥50%、热度 0/12/24h 半衰期与排序主键、TOP_N/MIN_REPORTS、输入上限 1000 取最新且不动存储层、原子写前缀与异常清理、main 恒 0 的空窗/保上期/取数异常、payload 字段、AI 预筛 40×6 与成员全量映射、未覆盖簇保留、JSON 围栏/截断/越界索引、主路匿名参数、智谱备路、两路失败降级、新鲜度旁路巡检四态、源码零按天门闩）
+│   ├── test_hot_topics.py   #   71 例：每小时热点榜（feed+当日池按 link 去重与单边空、24h 窗含未来/坏日期/跨零点、同稿聚类保留全部成员并反证旧折叠只留一条、n-gram 2/3+停用词、label_for 覆盖≥50%、热度 0/12/24h 半衰期与排序主键、TOP_N/MIN_REPORTS、输入上限 1500 取最新且不动存储层、原子写前缀与异常清理、main 恒 0 的空窗/保上期/取数异常、payload 字段、AI 预筛 40×6 与成员全量映射、未覆盖簇保留、JSON 围栏/截断/越界索引、主路匿名参数、智谱备路、两路失败降级、新鲜度旁路巡检四态、源码零按天门闩）
 │   ├── test_hardening.py #   14 例：加固点回归（编码声明不可信、环境变量空串不崩、极端时间戳、清单超限不截断）
 │   ├── test_state_hygiene.py#   10 例：状态字段被写坏时的容错（列表与数值字段都不许把这一轮跑崩）
 │   ├── test_dedupe.py       #    4 例：跨源同题去重（标题身份、数字是否参与、字数门槛上下界）
@@ -445,7 +445,7 @@ key 只在 `/home/user/site/zhipu.env`（智谱）、`/home/user/site/pollinatio
 | `AI_ACCUM_PATH` | `/dev/shm/rss-hub/ai-accum.json` | 当日滚动池，与阅读页共用 |
 | `AI_RADAR_OUT` | `/dev/shm/rss-hub/ai-radar.json` | 热点榜数据产物（tmpfs，不进仓库） |
 | `AI_RADAR_WINDOW_HOURS` | `24` | 时间窗小时数；未来时间与坏日期丢弃 |
-| `AI_RADAR_INPUT_CAP` | `1000` | 聚类前只取窗口内最新 1000 条（计算层上限，不动 reader 全天缓存） |
+| `AI_RADAR_INPUT_CAP` | `1500` | 聚类前只取窗口内最新 1500 条（计算层上限，不动 reader 全天缓存） |
 | `AI_RADAR_TOP_N` | `20` | all_topics 最多几条；top_topics 固定前 3 |
 | `AI_RADAR_MIN_REPORTS` | `2` | 单条稿不算热点，至少要几篇同事件报道 |
 | `AI_RADAR_MIN_ITEMS` | `3` | 窗口内总条目不足就保留上期 / 首次写空榜 |
@@ -466,7 +466,7 @@ key 只在 `/home/user/site/zhipu.env`（智谱）、`/home/user/site/pollinatio
 改动代码前后跑这三条，全绿再提交（完整标准见 [CODE_REVIEW.md](CODE_REVIEW.md)）：
 
 ```bash
-python3 -m unittest discover -s tests -v    # 单测：766 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检、热点榜、英文落地页意见系统、SEO 关键词契约）
+python3 -m unittest discover -s tests -v    # 单测：767 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检、热点榜、英文落地页意见系统、SEO 关键词契约）
 python3 tools/review_check.py               # 审查门禁：文件/函数超限、裸 except、生成物漂移、文档脱节、版本号
 python3 tools/check_secrets.py              # 凭据扫描
 ```
@@ -519,7 +519,7 @@ python3 tools/golden_snapshot.py --write    # 更新基线
 | 位置 | 怎么看 |
 |---|---|
 | 当前版本 | [version.py](version.py) 的 `__version__`，本页顶部与 index / reader / screen / hot-topics 四个页面页脚同步显示 |
-| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.32.1` |
+| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.32.2` |
 | 线上 | `curl -s https://cheney-hub.github.io/rss-hub/feed.xml \| grep generator` |
 | 历史 | [CHANGELOG.md](CHANGELOG.md) |
 

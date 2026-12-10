@@ -40,10 +40,10 @@ def load_config() -> Dict[str, Any]:
         "out": os.environ.get("AI_RADAR_OUT", "/dev/shm/rss-hub/ai-radar.json"),
         "window_hours": _as_int(os.environ.get("AI_RADAR_WINDOW_HOURS", "24"), 24),
         # 计算层输入上限：聚类前只取窗口内最新 N 条，与存储层 AI_ACCUM_CAP 无关。
-        # 默认 1000：group_same_story 量级仍是 O(n²)，CPU ≈ 15.24e-6 × n²，
-        # 1000 条约 15s，远低于 TimeoutStartSec=300，深夜不会再因数据累积超时。
+        # 默认 1500：group_same_story 量级仍是 O(n²)，CPU ≈ 15.24e-6 × n²，
+        # 1500 条约 34s，仍远低于 TimeoutStartSec=300，深夜不会再因数据累积超时。
         # reader 的「全天缓存」读的是完整 ai-accum.json，一条不丢。
-        "input_cap": _as_int(os.environ.get("AI_RADAR_INPUT_CAP", "1000"), 1000),
+        "input_cap": _as_int(os.environ.get("AI_RADAR_INPUT_CAP", "1500"), 1500),
         "top_n": _as_int(os.environ.get("AI_RADAR_TOP_N", "20"), 20),
         "min_reports": _as_int(os.environ.get("AI_RADAR_MIN_REPORTS", "2"), 2),
         "min_items": _as_int(os.environ.get("AI_RADAR_MIN_ITEMS", "3"), 3),

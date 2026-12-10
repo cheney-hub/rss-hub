@@ -6,6 +6,7 @@ JSON 解析、通道路由与「AI 模块绝不碰按天门闩」的源码契约
 """
 import difflib
 import hashlib
+import io
 import json
 import os
 import sys
@@ -476,17 +477,35 @@ class TestMain(unittest.TestCase):
 class TestInputCap(unittest.TestCase):
     """计算层输入上限：只把窗口内最新 N 条送聚类，不动存储层 ai-accum.json。"""
 
-    def test_default_cap_is_1000(self):
-        """默认值必须是 1000（用户口径），不是架构师初稿的 800。"""
-        self.assertEqual(HC.load_config()["input_cap"], 1000)
+    def test_default_cap_is_1500(self):
+        """默认值必须是 1500（用户口径），坏值也回退到它。"""
+        self.assertEqual(HC.load_config()["input_cap"], 1500)
 
     def test_cap_env_override_and_bad_values(self):
-        """环境变量可下调；空串 / 非数字 / 非正数一律回退 1000。"""
+        """环境变量可下调；空串 / 非数字 / 非正数一律回退 1500。"""
         with mock.patch.dict(os.environ, {"AI_RADAR_INPUT_CAP": "500"}):
             self.assertEqual(HC.load_config()["input_cap"], 500)
         for bad in ("", "abc", "0", "-3"):
             with mock.patch.dict(os.environ, {"AI_RADAR_INPUT_CAP": bad}):
-                self.assertEqual(HC.load_config()["input_cap"], 1000)
+                self.assertEqual(HC.load_config()["input_cap"], 1500)
+
+    def test_log_reports_cap_and_truncation(self):
+        """日志里的上限与截断量由运行期 cap 渲染，不硬编码固定数值。"""
+        items = [_item("稿%d" % i, minutes=i) for i in range(6)]
+        cfg = _config(out="/dev/null", input_cap=2, use_ai=False)
+        clusterer = mock.Mock()
+        clusterer.group.return_value = []
+        clusterer.mode = "keyword"
+        sink = io.StringIO()
+        with mock.patch("sys.stdout", sink), \
+             mock.patch.object(HT.HC, "load_config", return_value=cfg), \
+             mock.patch.object(HT.HC, "load_items", return_value=items), \
+             mock.patch.object(HT.HC, "recent_items", return_value=items), \
+             mock.patch.object(HT.HC, "get_clusterer", return_value=clusterer):
+            self.assertEqual(HT.main(), 0)
+        logs = sink.getvalue()
+        self.assertIn("送聚类 2 条（上限 2）", logs)
+        self.assertIn("输入截断：窗口内 6 条 → 送聚类 2 条（丢弃最早 4 条）", logs)
 
     def test_truncates_to_latest_cap(self):
         """窗口内 6 条、cap=3：只把最新 3 条送聚类，且是时间倒序的前 3 条。"""

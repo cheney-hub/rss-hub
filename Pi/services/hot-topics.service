@@ -14,10 +14,10 @@ Environment=FEED_XML=/dev/shm/rss-hub/feed.xml
 Environment=AI_ACCUM_PATH=/dev/shm/rss-hub/ai-accum.json
 Environment=AI_RADAR_OUT=/dev/shm/rss-hub/ai-radar.json
 Environment=AI_RADAR_WINDOW_HOURS=24
-# 计算层输入上限：窗口内按时间倒序只取最新 1000 条送聚类。
+# 计算层输入上限：窗口内按时间倒序只取最新 1500 条送聚类。
 # group_same_story 量级仍是 O(n²)，不截断时深夜累积到 4000+ 条必然触发 300s 超时。
 # 与存储层 AI_ACCUM_CAP=0 无关：reader 全天缓存仍读完整 ai-accum.json。
-Environment=AI_RADAR_INPUT_CAP=1000
+Environment=AI_RADAR_INPUT_CAP=1500
 Environment=AI_RADAR_TOP_N=20
 Environment=AI_RADAR_MIN_REPORTS=2
 Environment=AI_RADAR_MIN_ITEMS=3

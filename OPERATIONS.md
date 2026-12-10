@@ -1,6 +1,6 @@
 # 运维手册
 
-当前版本 **v1.32.1**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
+当前版本 **v1.32.2**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
 
 ## 日常操作
 
@@ -110,7 +110,7 @@ python3 tools/gen_minute_workflow.py 13
 | `FEED_XML` | `/dev/shm/rss-hub/feed.xml` | **只有树莓派 / 热点榜**：完整版 feed 路径，每 5 分钟（白天）/ 每小时（夜间）重建，窗口取其中最新 120 条；文件缺失或 XML 坏掉按空处理，不崩 |
 | `AI_RADAR_OUT` | `/dev/shm/rss-hub/ai-radar.json` | **只有树莓派 / 热点榜**：数据产物（tmpfs），由 `moreaix-site` 的 `/rss` 别名暴露；静态页 `hot-topics.html` 以 `no-store` + 时间戳查询串读取，不走强缓存 |
 | `AI_RADAR_WINDOW_HOURS` | `24` | **热点榜**：时间窗小时数。未来时间与不可解析日期按 `ai_summary.filter_recent_items` 统一丢弃；窗口文案由 `ai_summary.window_label` 生成 |
-| `AI_RADAR_INPUT_CAP` | `1000` | **热点榜**：聚类前对 24h 窗内条目按时间倒序只取最新 N 条（默认 1000）。`group_same_story` 量级仍是 O(n²)（CPU ≈ 15.24e-6 × n²），2026-12-09 实测不截断时深夜累积到 4448 条触发 300s 超时；截断到 1000 条约 15s，且事件数全天稳定 35–39 组、深夜新稿排最前不会被截。**这是计算层上限，与存储层 `AI_ACCUM_CAP=0` 无关**：reader 的「全天缓存」读完整 `ai-accum.json`，一条不丢 |
+| `AI_RADAR_INPUT_CAP` | `1500` | **热点榜**：聚类前对 24h 窗内条目按时间倒序只取最新 N 条（默认 1500）。`group_same_story` 量级仍是 O(n²)（CPU ≈ 15.24e-6 × n²），2026-12-09 实测不截断时深夜累积到 4448 条触发 300s 超时；截断到 1500 约 34s（目标 34–50s），且事件数全天稳定 35–39 组、深夜新稿排最前不会被截。**这是计算层上限，与存储层 `AI_ACCUM_CAP=0` 无关**：reader 的「全天缓存」读完整 `ai-accum.json`，一条不丢 |
 | `AI_RADAR_TOP_N` | `20` | **热点榜**：`all_topics` 最多几条；`top_topics` 固定取前 3。服务端排好序，页面不重排 |
 | `AI_RADAR_MIN_REPORTS` | `2` | **热点榜**：单条稿不算热点，一个事件至少要有几篇同事件报道才进榜 |
 | `AI_RADAR_MIN_ITEMS` | `3` | **热点榜**：窗口内总条目不足就降级。有上期 `ai-radar.json` 则一字节不碰，首次写 `degraded=true` 的空榜，不留白 |

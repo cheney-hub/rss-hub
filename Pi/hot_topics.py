@@ -56,7 +56,7 @@ def _run() -> int:
     items = HC.load_items(config["feed_xml"], config["accum_path"])
     recent = HC.recent_items(items, now, config["window_hours"])
     total_recent = len(recent)
-    # 计算层截断：只取窗口内最新 1000 条送聚类。load_items 的 feed 与 accum
+    # 计算层截断：只取窗口内最新 1500 条送聚类。load_items 的 feed 与 accum
     # 都按「最新在前」并入（见 ai_digest._merge_accum），截前缀即取最新，
     # 不重排以保持既有热度并列语义。丢弃的是最早那批（半衰期 12h 后贡献 ≤25%）。
     # 存储层 ai-accum.json 不动，reader 全天缓存仍读完整历史。
