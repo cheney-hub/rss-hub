@@ -102,6 +102,18 @@ class TestStaticPages(unittest.TestCase):
                        "./subscribe.html"):
             self.assertIn('href="%s"' % target, guide, target)
         self.assertIn('href="%s"' % KINDLE_URL, guide)
+        # 链接加粗 + 强调色突出，但沿用既有 token 与下划线，不引入新样式（1.32.3）
+        style = re.search(r"<style>(.*?)</style>", _read("index.html"), re.S)
+        self.assertIsNotNone(style)
+        css = style.group(1)
+        link_rule = re.search(r"^\s*\.guide\s+a\s*\{([^}]*)\}", css, re.M)
+        self.assertIsNotNone(link_rule, "缺少独立的 .guide a 规则")
+        for decl in ("font-weight:700", "color:var(--accent)",
+                     "border-bottom:1px solid var(--accent)"):
+            self.assertIn(decl, link_rule.group(1), decl)
+        self.assertIsNotNone(
+            re.search(r"^\s*\.guide\s+b\{color:var\(--text\)\}\s*$", css, re.M),
+            "指引标签应仍是深色，避免与链接一起变蓝")
 
     def test_index_guide_targets_are_real_pages(self):
         """指引里写出去的相对链接必须真有页面，不能是 SEO 文案里的幻觉地址。"""

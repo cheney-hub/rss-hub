@@ -14,4 +14,4 @@ RSS 里的 `<generator>`、四个 `docs/*.html` 页脚、README/OPERATIONS 正�
   修订号  只修 bug；除排版切点类修复外，输出应逐字节不变（用 tests/golden.txt 验证）
 """
 
-__version__ = "1.32.2"
+__version__ = "1.32.3"
