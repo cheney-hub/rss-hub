@@ -457,7 +457,9 @@ class TestContractModule(Sandbox):
 
     这几条守的是「搬家」这件事本身：函数挪走但 review_check 里还留一份旧实现的话，
     门禁会跑两份（或者干脆跑的是没人测的那份），而 gate_contracts 里那份永远绿。
-    这里列的是其中六项；快照目录检查由 TestJournalSnapshotDir 单独覆盖。
+    这里列出九项；快照目录检查由 TestJournalSnapshotDir 单独覆盖，
+    security.txt / 冷启动 Wants / AI 页错峰三项的反例在
+    test_gate_contracts_1320.py（本文件拆出以守 1000 行硬上限）。
     """
 
     CHECKS = ("check_test_count_sync", "check_version_sync",
