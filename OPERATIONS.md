@@ -257,6 +257,10 @@ HTTP 头仍按文档用它取客户端 IP；公网响应有 `CF-RAY`、`/cdn-cgi
 Cache Rule「Cache everything + Edge TTL」把绝大多数请求挡在 Pi 之外（feed 本身
 5 分钟才变，最坏晚 2 分钟）；看板 PNG 保持 `no-cache` 且支持 `If-Modified-Since → 304`，
 HTML 是 `public, max-age=60`，文本类响应按 `Accept-Encoding` 做 gzip。
+reader 的「全天缓存」刻意不绕 `ai-accum.json` 的缓存：不带 `?t=`、不写 `no-store`，
+遵循 `CC_FEED` 的 120s + SWR 600s（约 8MB 文件让浏览器/CF 真正缓存，最坏晚 2 分钟）；
+`feed.xml` 的手动刷新仍带 `?t=` + `no-store` 保最新。Pi 进程内缓存预算 32 条 / 16MB，
+8.1MB 的 accum 入缓存后 LRU 只淘汰最旧小条目，不再把自己和整表一起踢出。
 至少应开启 HSTS、WAF 托管规则、Bot Fight，并对 `/rss/feed.xml*`、`/kindle/*.png`
 配每 IP 60 次/分钟的限速。
 

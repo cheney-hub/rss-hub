@@ -321,6 +321,10 @@ w = now // 300  同一时间窗内重复构建不推进（幂等，多跑几轮�
 > feed 本就 5 分钟一变，Cloudflare 边缘短 TTL 抗压，最坏只晚 2 分钟；
 > 看板 PNG 保持 `no-cache` 并支持 `If-Modified-Since → 304`，不让 Kindle 每次都下整张图；
 > HTML 为 `public, max-age=60`，XML / JSON / HTML 等文本在客户端支持时 gzip 压缩。
+> reader 的「全天缓存」请求 `ai-accum.json` 时不加时间戳、不写 `no-store`，遵循上面的
+> `CC_FEED`（最坏折损 2 分钟，换浏览器与边缘真正缓存这份约 8MB 文件）；`feed.xml`
+> 的手动刷新仍带 `?t=` + `no-store`。Pi 内存缓存预算为 32 条 / 16MB，给 8.1MB 的
+> accum 留一倍余量，LRU 只淘汰最旧条目，不会因单条过大把整表清空。
 > 早先「CF `DYNAMIC` 不缓存 / PNG `max-age=14400` / 400KB feed 每次回源」的说法已经过期；
 > 只有把设备版搬回 Pages 时才需要重新评估缓存吃条（届时把 `ROTATE_SECONDS` 改成 600 兜底）。
 

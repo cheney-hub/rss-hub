@@ -335,7 +335,8 @@
      · feed.xml      —— 每 5 分钟重建，去重后最新 120 条（任意主机都有）。
      · ai-accum.json —— 当日滚动池（tmpfs，本地零点重置，默认不限 AI_ACCUM_CAP=0），
                        由 rss-build 每 5 分钟并入、按标题去重累积；GitHub Pages 镜像没有，
-                       此时全天缓存降级显示当前 feed 的 120 条并提示回 moreaix.com。 */
+                       此时全天缓存降级显示当前 feed 的 120 条并提示回 moreaix.com。
+   accum 走 CC_FEED（120s + SWR 600s）不绕缓存；feed.xml 保持 ?t= + no-store。 */
 
 const STATE_URL  = 'https://moreaix.com/rss/rotate.json';
 
@@ -530,6 +531,8 @@ function toItem(it){
 }
 function loadAccum(preserve){
   const t = Date.now();
+  // accum 故意不加 ?t= / no-store，遵循 serve.py 的 CC_FEED（120s + SWR 600s），
+  // 让浏览器和 CF 边缘真正缓存这份 8MB 文件；feed.xml 仍需绕缓存保最新。
   Promise.all([
     fetch('./ai-accum.json').then(r => r.ok ? r.json() : null),
     fetch('./feed.xml?t=' + t, {cache:'no-store'}).then(r => r.ok ? r.text() : null)

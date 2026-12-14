@@ -118,6 +118,8 @@ RATE_WINDOW = 60.0
 RATE_PER_IP = 600                 # 每访客每分钟；正常订阅/看板远不到这个量级
 RATE_GLOBAL = 2400                # 全局兜底：伪造不同 CF-Connecting-IP 也挡得住
 CACHE_MAX_ENTRIES = 32
+# 16MB：单条 ai-accum.json 已到 8.1MB，旧 2MB 预算会让大条目把自己挤出缓存、
+# 连带清掉其它响应；留一倍余量后 LRU 只淘汰最旧的小条目。压缩缓存共用此预算。
 CACHE_MAX_BYTES = 16 * 1024 * 1024
 
 # 可压缩的文本类响应（PNG 已是压缩格式，不再压）。用在 _wants_gzip 之后，
