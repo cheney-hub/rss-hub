@@ -1,6 +1,6 @@
 # rss-hub · RSS 聚合头条
 
-> 当前版本 **v1.32.3**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
+> 当前版本 **v1.32.4**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
 >
 > **专为 [Dot (Quote/0)](https://dot.mindreset.tech/docs/quote_0) 墨水屏设备开发**——
 > 一款基于 ESP32-C3 的 2.13 寸黑白墨水屏桌面设备。输出按它的真实显示链路做过专门适配：
@@ -163,7 +163,8 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── test_golden.py       #    1 例：渲染输出与 golden.txt 按行比对（换行已归一）
 │   ├── test_pi_serve.py     #   82 例：静态服务（穿越、白名单、Host、限流、响应缓存、304、CORS、beacon、GTM 注入、差异化缓存、gzip 压缩与结果缓存、HSTS、security.txt）
 │   ├── test_journal_snapshot.py # 16 例：每日日志快照（落盘位置、只留 3 份、按文件名清理、原子写、24h 窗口）
-│   ├── test_ai_brief.py    #  76 例：独立新增的近 4 小时中文简报页（date_raw 窗口过滤含跨零点/未来时间/过期/坏日期/100 条上限、摘要提示词只给编号+来源+短摘要且不要求 JSON、生产三层链 Pollinations Classic 匿名→智谱 GLM（有 key 才走）→Cloudflare 兜底（仅夜间档 20-23 + 日门闩一天一次）、402/503 退避重试、新平台 POLLINATIONS_USE_KEY=1 + POLLINATIONS_API_KEY 开关与缺 key 退回匿名、智谱 thinking:{"type":"disabled"} 请求体、CF 失败保上一期、实验开关 AI_BRIEF_USE_OPENROUTER=1 才走 OpenRouter 请求体与 flint 主模型/可选覆盖/Referer+X-Title/max_tokens≥1500/429 换备模型/空 content 换备模型/主备全挂退 Cloudflare、正文清洗去围栏与 Markdown 标记、HTML 转义与段落渲染、页面元信息含窗口/条目数/通道/模型/版本与新 canonical、三层全挂或空摘要保留上一期、条目不足不硬凑、指纹未变跳过/陈旧重算、占位页、跨零点日志、temperature 默认不传/显式可选且 CF 保留）
+│   ├── test_ai_brief.py    #  65 例：独立新增的近 4 小时中文简报页（date_raw 窗口过滤含跨零点/未来时间/过期/坏日期/100 条上限、摘要提示词只给编号+来源+短摘要且不要求 JSON、生产三层链 Pollinations Classic 匿名→智谱 GLM（有 key 才走）→Cloudflare 兜底（仅夜间档 20-23 + 日门闩一天一次）、402/503 退避重试、新平台 POLLINATIONS_USE_KEY=1 + POLLINATIONS_API_KEY 开关与缺 key 退回匿名、智谱 thinking:{"type":"disabled"} 请求体、CF 失败保上一期、正文清洗去围栏与 Markdown 标记、HTML 转义与段落渲染、页面元信息含窗口/条目数/通道/模型/版本与新 canonical、三层全挂或空摘要保留上一期、条目不足不硬凑、指纹未变跳过/陈旧重算、占位页、跨零点日志、temperature 默认不传/显式可选且 CF 保留）
+│   ├── test_ai_brief_openrouter.py # 11 例：从 test_ai_brief.py 拆出的 OpenRouter 实验链（请求体与模型/Referer 头、主备模型切换、429/空 content 换备、主备全挂退 Cloudflare、main 实验开关降级；自带 setUpModule 放开 CF 日门闩，单跑不依赖时钟）
 │   ├── test_ai_digest.py   #  66 例：AI 重点页（feed 解析、提示词按后端区分对象/数组且要求回显选中标题、模型按标题回显映射（简繁归一/空格漂移容错/相似度兜底救轻微改写/idx 兜底/同条去重/改写过线即丢）、理由抄任何标题即判无效、≤10字精华渲染端硬截断、简繁对照表格式自检、时间统一新加坡时间、_keep_top 截断、当日滚动池 token 预算送选（预算内全收/超预算只留最新前缀/预算极小至少 1 条/main 按 550 预算只送 1 条且页面候选数同步）、语义近似去重（精确折叠/保留最新/阈值可调/main 集成折叠后送 AI）、JSON 截断容错（raw_decode 救回完整对象/围栏截断/无完整对象仍抛错/_extract 截断改走抢救/parse_response 直接容错原始串）、坏数值 env 不崩 import（subprocess 走真实启动路径）、渲染（文案报候选池尺寸而非结果数）、候选池指纹跳过未变源、自 canonical、无交叉链接、Gemini/OpenAI 请求构造、JSON 抠取健壮化含模型自选键名兜底、Gemini/OpenAI 两后端兜底、调用重试（一次失败二次成功真生成/两次都失败保上一期/key 预判日志如实）、AI 返回空仍保留上一期且 rc=0）
 │   ├── test_accum_update.py #    7 例：当日滚动池持续维护（首次合并装全量/幂等无重复/上限截断/零点重置丢弃旧池/空 feed 不写不崩/上限=0 即不限/不限时跨节拍持续增长）
 │   ├── test_pi_rotate_screen.py # 22 例：显示时间线（按需落盘、坏状态自愈、地址不写死、译文先于英文余文）
@@ -519,7 +520,7 @@ python3 tools/golden_snapshot.py --write    # 更新基线
 | 位置 | 怎么看 |
 |---|---|
 | 当前版本 | [version.py](version.py) 的 `__version__`，本页顶部与 index / reader / screen / hot-topics 四个页面页脚同步显示 |
-| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.32.3` |
+| 命令行 | `python3 build_feed.py --version` → `rss-hub 1.32.4` |
 | 线上 | `curl -s https://cheney-hub.github.io/rss-hub/feed.xml \| grep generator` |
 | 历史 | [CHANGELOG.md](CHANGELOG.md) |
 

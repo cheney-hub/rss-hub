@@ -325,7 +325,7 @@
   <a href="./subscribe.html">用 iPhone 订阅</a> ·
   <a href="https://moreaix.com/rss/ai-digest.html">AI目光</a> ·
   <a href="https://github.com/cheney-hub/rss-hub">源码仓库</a>
-  <div class="v">rss-hub v1.32.3 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
+  <div class="v">rss-hub v1.32.4 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
 </footer>
 
 <script>
@@ -531,7 +531,7 @@ function toItem(it){
 function loadAccum(preserve){
   const t = Date.now();
   Promise.all([
-    fetch('./ai-accum.json?t=' + t, {cache:'no-store'}).then(r => r.ok ? r.json() : null),
+    fetch('./ai-accum.json').then(r => r.ok ? r.json() : null),
     fetch('./feed.xml?t=' + t, {cache:'no-store'}).then(r => r.ok ? r.text() : null)
   ]).then(([acc, feedTxt]) => {
     let items = (acc && Array.isArray(acc.items)) ? acc.items.map(toItem) : [];

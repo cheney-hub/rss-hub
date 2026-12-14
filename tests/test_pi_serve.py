@@ -958,6 +958,17 @@ class TestResponseCache(unittest.TestCase):
                 rt.body(p, self.key_of(p), ".html", "")
             self.assertLessEqual(len(rt.cache), serve.CACHE_MAX_ENTRIES)
 
+            # 8.1MB 的 ai-accum.json 在 16MB 预算下必须留住：只淘汰最旧的条目，
+            # 不能因为自己太大而把自己踢出缓存（旧 2MB 预算会整表清空）。
+            big_path = os.path.join(tmp, "big-accum.json")
+            with open(big_path, "wb") as f:
+                f.write(b"x" * (9 * 1024 * 1024))
+            rt.body(big_path, self.key_of(big_path), ".json", "")
+            self.assertIn(big_path, rt.cache)
+            self.assertGreaterEqual(len(rt.cache), 2)
+            total = sum(len(v[1]) for v in rt.cache.values())
+            self.assertGreater(total, 8 * 1024 * 1024)
+
     def test_log_summary_aggregates_within_window(self):
         rt = serve._Runtime()
         rt.err["since"] = time.monotonic() - 3600

@@ -118,7 +118,7 @@ RATE_WINDOW = 60.0
 RATE_PER_IP = 600                 # 每访客每分钟；正常订阅/看板远不到这个量级
 RATE_GLOBAL = 2400                # 全局兜底：伪造不同 CF-Connecting-IP 也挡得住
 CACHE_MAX_ENTRIES = 32
-CACHE_MAX_BYTES = 2 * 1024 * 1024
+CACHE_MAX_BYTES = 16 * 1024 * 1024
 
 # 可压缩的文本类响应（PNG 已是压缩格式，不再压）。用在 _wants_gzip 之后，
 # 只有「文本且体积够大」才会真正压缩，零收益的小文件不白耗 CPU。

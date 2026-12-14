@@ -6,6 +6,15 @@
 每次改动都在这里记一条。**改排版必须重跑 `tools/golden_snapshot.py --write` 更新行为基线**，
 并把「改了什么、为什么」写在这份文件里——否则下次没人知道基线是被谁动的。
 
+## [1.32.4] - 2026-12-14
+
+### **P1** reader 全天 accum 遵循响应头缓存，serve 放大内存预算并拆分实验链测试
+
+- `docs/reader.html` 的 `loadAccum` 请求 `./ai-accum.json` 不再追加 `?t=` 与 `cache:'no-store'`，改为遵循 `Pi/serve.py` 的 `CC_FEED`（max-age=120 / s-maxage=120 / stale-while-revalidate=600）；最坏折损 2 分钟，换取浏览器与 Cloudflare 边缘真正缓存。`reader.html` 的 `:535`（feed.xml 刷新）、`:611`、`:664` 三处逐字节不动。
+- `Pi/serve.py` 的 `CACHE_MAX_BYTES` 由 2MB 提到 16MB：8.1MB 的 ai-accum.json 被缓存后仍有余量，原有 LRU 淘汰循环只挤掉最旧条目，不再因单条过大把自己踢出并顺手清空其他响应；缓存键、压缩缓存与 CC_FEED 字符串都不变。
+- `tests/test_ai_brief.py` 拆出 11 个 OpenRouter 实验链用例到 `tests/test_ai_brief_openrouter.py`（新文件自带 `setUpModule` 放开 CF 日门闩，单跑不依赖白天/黑夜），原文件降到 900 行以内；生产三层链全类、两路失败返回 None 兜底、CF 温度混合断言与 main 保上期测试全留原位。`tests/test_pi_serve.py` 只在原 `test_cache_stays_bounded` 末尾追加 9MB 大条目断言，不新增方法；测试总数仍是 767，文档里的 767 计数锚点不动。
+- 修订号变更：MFA、`AI_ACCUM_CAP=0`、`cap=1500`、`TimeoutStartSec=300`、ai-digest 节拍、64 源每源 5 条/池上限 120、payload/schema/产物格式与订阅契约全部未动；`tests/golden.txt` 不重生成。
+
 ## [1.32.3] - 2026-12-10
 
 ### **P3** 首页网页浏览指引链接加粗并以强调色突出
