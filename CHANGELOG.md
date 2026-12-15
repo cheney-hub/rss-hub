@@ -6,6 +6,15 @@
 每次改动都在这里记一条。**改排版必须重跑 `tools/golden_snapshot.py --write` 更新行为基线**，
 并把「改了什么、为什么」写在这份文件里——否则下次没人知道基线是被谁动的。
 
+## [1.32.5] - 2026-12-15
+
+### **P2** AI 简报 Cloudflare 全天放行，白天前两层全挂也能出简报
+
+- 2026-12-15 白天 08:00 / 12:00 两轮生产三层链全挂：Pollinations 匿名 `openai-fast` 400 抖动、智谱 GLM 400/429，而 Cloudflare 被 `AI_BRIEF_CF_HOURS=20-23` 挡在夜间，导致「保上一期」、简报停在 04:00。
+- Pi 实测唯一稳定可用的通道是 Cloudflare Workers AI：`@cf/meta/llama-3.1-8b-instruct-fp8-fast` 白天 HTTP 200、正常中文正文、`finish_reason=stop`；`LLM_MODEL` 保持该模型不变。OpenRouter 免费档实测全是 reasoning 模型（content 恒为空、token 耗在 reasoning）或 Provider error，不可用；Gemini 因 Pi 出口 IP 在香港（Google API 不支持该地区、无代理）连列模型都 400，用户已放弃。故采用「把 Cloudflare 白天放行」，不引入新通道。
+- `Pi/services/ai-brief.service` 的 `AI_BRIEF_CF_HOURS` 由 `20-23` 改为 `00-23`（全天放行）；`Pi/ai_summary.py` 的代码回退值 `CF_HOURS_DEFAULT` 同步改为 `00-23`，模块说明、`_cf_hours_allowed` / `_call_cloudflare_once` 注释口径一并更新。**`AI_BRIEF_CF_GATE` 日门闩路径与「一天只调一次」语义完全不变**，仍是免费额度的关键约束：无论成败当天都不再重试，放行窗口外跳过且不消耗名额。Pollinations 重试、智谱、实验 OpenRouter 链、热点榜、accum、serve 缓存等生产逻辑零改动。
+- 这是修订号变更：`tests/golden.txt` 不重生成，用例总数仍为 767（`test_ai_brief.py` 仅把生产默认值断言改为 `00-23`，显式夜间档回归用例保留，继续守窗口判断）；`hot_render.PAGE_VERSION` 已退休，不动。发版五件套 + `AI_PAGE_VERSION` + 四页脚 + `feed.xml` generator 同步 1.32.5，五条门禁全绿。
+
 ## [1.32.4] - 2026-12-14
 
 ### **P1** reader 全天 accum 遵循响应头缓存，serve 放大内存预算并拆分实验链测试

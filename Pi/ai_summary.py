@@ -19,9 +19,11 @@
   * 第二层：**智谱 GLM-4.7-Flash**（glm-4.7-flash），仅当 ZHIPU_API_KEY 或
     BIGMODEL_API_KEY 非空才调用；body 带 thinking:{"type":"disabled"}、stream:false。
   * 第三层：**Cloudflare Workers AI 免费档**（LLM_API_KEY / LLM_BASE_URL / LLM_MODEL），
-    仅在 SGT 夜间档（`AI_BRIEF_CF_HOURS` 默认 `20-23`）放行，且受日门闩
+    SGT 全天放行（`AI_BRIEF_CF_HOURS` 默认 `00-23`），且受日门闩
     `/dev/shm/rss-hub/.cf-brief-day` 约束：一天只调用一次，无论成败都写门闩；
-    白天档直接保上一期且不消耗当天名额。
+    放行窗口外（env 收窄时）直接保上一期且不消耗当天名额。
+    2026-12-15 实测：白天 CF `@cf/meta/llama-3.1-8b-instruct-fp8-fast` 正常返回中文正文，
+    而 Pollinations 匿名 / 智谱白天 400/429 抖动，故全天放行让白天也能出简报。
   * 三层全挂返回 (None, "", "")，上层保留上一期页面；
     `AI_BRIEF_USE_OPENROUTER=1` 是保留的实验链（OpenRouter 主→备→CF），默认关闭。
   * 不直连 Gemini、不接 Groq；页面显示 AI 返回的**中文摘要正文**，不是榜单。
@@ -86,12 +88,12 @@ ZHIPU_ENDPOINT = "https://" + "open.bigmodel.cn/api/paas/v4/"
 ZHIPU_MODEL = "glm-4.7-flash"
 _ZHIPU_MAX_TOKENS = 1200
 _ZHIPU_TEMPERATURE = 0.2
-# 三层链第三层：Cloudflare 的日门闩（一天只调用一次）与放行档位（SGT 夜间）。
+# 三层链第三层：Cloudflare 的日门闩（一天只调用一次）与放行档位（SGT 全天）。
 CF_DAY_GATE = "/dev/shm/rss-hub/.cf-brief-day"
-CF_HOURS_DEFAULT = "20-23"
+CF_HOURS_DEFAULT = "00-23"
 
 PAGE_TITLE = "AI 新闻摘要 · 近四小时 RSS 新闻"
-AI_PAGE_VERSION = "1.32.4"     # 发版时随 version.py / CHANGELOG 四件套一起改
+AI_PAGE_VERSION = "1.32.5"     # 发版时随 version.py / CHANGELOG 四件套一起改
 
 SUMMARY_SYSTEM = (
     "你是一名中文新闻编辑。只依据用户给出的 RSS 新闻条目写一份中文简报，"
@@ -423,9 +425,10 @@ def _cf_gate_path() -> str:
 
 
 def _cf_hours_allowed() -> bool:
-    """SGT 当前小时是否在放行窗口内；支持 `20-23` 区间与逗号分隔小时。
+    """SGT 当前小时是否在放行窗口内；支持 `00-23` 区间与逗号分隔小时。
 
-    白天档直接跳过 Cloudflare 且不写日门闩 —— 不消耗当天那一次额度。
+    默认全天放行；若 env 收窄到夜间档等窗口，窗口外直接跳过 Cloudflare
+    且不写日门闩 —— 不消耗当天那一次额度。
     """
     raw = os.environ.get("AI_BRIEF_CF_HOURS", CF_HOURS_DEFAULT).strip()
     if not raw:
@@ -493,9 +496,9 @@ def _cf_mark_day() -> None:
 
 
 def _call_cloudflare_once(prompt: str) -> Optional[Tuple[str, str, str]]:
-    """三层链末层：仅夜间档放行，且受日门闩约束一天只调一次、不换路。"""
+    """三层链末层：默认全天放行（00-23），且受日门闩约束一天只调一次、不换路。"""
     if not _cf_hours_allowed():
-        _log("摘要通道：非夜间档，跳过 Cloudflare，保上一期（AI_BRIEF_CF_HOURS）")
+        _log("摘要通道：不在 CF 放行档位，跳过 Cloudflare，保上一期（AI_BRIEF_CF_HOURS）")
         return None
     if _cf_day_locked():
         _log("摘要通道：当天已调用过 Cloudflare，保上一期（日门闩 %s）"

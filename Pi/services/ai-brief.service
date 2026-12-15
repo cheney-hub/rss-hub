@@ -15,8 +15,8 @@ Environment=AI_ACCUM_PATH=/dev/shm/rss-hub/ai-accum.json
 # 生产三层链：Pollinations 匿名 → 智谱 GLM（有 key 才走）→ Cloudflare（日门闩一天一次）。
 # 新平台默认关闭：只有 POLLINATIONS_USE_KEY=1 且 POLLINATIONS_API_KEY 非空才切带 key 端点。
 Environment=POLLINATIONS_USE_KEY=0
-# CF 仅在 SGT 夜间档放行（20-23，含端点）；白天全挂也保上一期、不消耗当天额度。
-Environment=AI_BRIEF_CF_HOURS=20-23
+# CF 全天放行（00-23，含端点）：白天前两层全挂也能走 CF 出简报；仍受日门闩一天一次约束。
+Environment=AI_BRIEF_CF_HOURS=00-23
 Environment=AI_BRIEF_CF_GATE=/dev/shm/rss-hub/.cf-brief-day
 # OpenRouter 为实验可选位（P1/排障用），默认关闭；下列两个模型变量仅实验链生效。
 Environment=AI_BRIEF_USE_OPENROUTER=0

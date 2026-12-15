@@ -22,7 +22,7 @@ from test_ai_brief import _FakeResp, _item, _payload, _write_accum  # noqa: E402
 
 
 def setUpModule():
-    # 生产默认只在夜间放行 CF；实验链的 CF 兜底用例不依赖真实时钟。
+    # 生产默认全天放行 CF；实验链的 CF 兜底用例不依赖真实时钟，显式放开保持一致。
     AS.CF_HOURS_DEFAULT = "00-23"
 
 

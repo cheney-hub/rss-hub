@@ -22,8 +22,8 @@ import ai_summary as AS  # noqa: E402
 _OTHER_PAGES = ("index.html", "screen.html", "board.html", "subscribe.html",
                 "ai-digest.html")
 
-# 生产默认只在夜间放行 CF；历史用例不依赖真实时钟，统一放开。
-# 夜间档行为由 TestThreeTierChain 的专门用例（显式 env）覆盖。
+# 生产默认全天放行 CF（00-23）；历史用例不依赖真实时钟，显式放开以保证稳定。
+# 夜间档窗口判断仍由 TestThreeTierChain 的专门用例（显式 env="20-23"）覆盖。
 _CF_HOURS_PRODUCTION_DEFAULT = AS.CF_HOURS_DEFAULT
 
 
@@ -468,8 +468,8 @@ class TestThreeTierChain(unittest.TestCase):
             self.assertIsNone(AS._call_cloudflare_once("提示词"))
         self.assertEqual(fake.call_count, 1)
 
-    def test_cf_hours_production_default_is_night_only(self):
-        self.assertEqual(_CF_HOURS_PRODUCTION_DEFAULT, "20-23")
+    def test_cf_hours_production_default_is_full_day(self):
+        self.assertEqual(_CF_HOURS_PRODUCTION_DEFAULT, "00-23")
 
     def test_daytime_skips_cloudflare_without_consuming_day_gate(self):
         gate = os.path.join(tempfile.mkdtemp(), "gate")
