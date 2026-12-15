@@ -30,6 +30,7 @@ import ai_summary as AS
 DOCS_URL = "https://" + "docs.bigmodel.cn/cn/guide/start/model-overview"
 POLLINATIONS_MODELS_URL = "https://" + "text.pollinations.ai/models"
 PROBE_PROMPT = "用中文回答：你好"
+JSON_PROBE_PROMPT = '只输出严格 JSON：{"ok":true}，不要任何解释或代码围栏'
 PROBE_MAX_TOKENS = 24
 PROBE_TIMEOUT = 20
 MAX_PROBES = {"zhipu": 8, "openrouter": 8, "pollinations": 6}
@@ -59,6 +60,18 @@ def _dedupe(items: Sequence[str]) -> List[str]:
         if clean and clean not in out:
             out.append(clean)
     return out
+
+
+def _json_ok(text: str) -> bool:
+    """热点雷达要严格 JSON；能写中文不等于能出合法 JSON，周探测要一并验。"""
+    raw = str(text or "").strip()
+    raw = re.sub(r"^```(?:json)?\s*", "", raw)
+    raw = re.sub(r"\s*```$", "", raw)
+    try:
+        data = json.loads(raw)
+    except (ValueError, TypeError):
+        return False
+    return isinstance(data, dict) and data.get("ok") is True
 
 
 def _key(provider: str) -> str:
@@ -178,7 +191,11 @@ def _quota_hint(meta: Dict[str, Any]) -> Dict[str, Any]:
 def _record(name: str, ok: bool, status: str, *, code: int = 0,
             latency_ms: int = 0, finish_reason: str = "",
             quota: Optional[Dict[str, Any]] = None,
-            error: str = "") -> Dict[str, Any]:
+            error: str = "",
+            json_ok: Optional[bool] = None) -> Dict[str, Any]:
+    if json_ok is False:
+        ok, status = False, "json_invalid"
+        error = error or "能出中文正文，但严格 JSON 探测失败"
     row: Dict[str, Any] = {
         "name": name,
         "status": status,
@@ -188,6 +205,8 @@ def _record(name: str, ok: bool, status: str, *, code: int = 0,
         "quota": quota or {"remaining": None, "limit": None, "source": "unreported"},
         "checked_at": MR.now_iso(),
     }
+    if json_ok is not None:
+        row["json_ok"] = json_ok
     row["score"] = _score(ok, row["quota"], latency_ms)
     if error:
         row["error"] = error[:200]
@@ -219,9 +238,17 @@ def probe_one(provider: str, model: str) -> Dict[str, Any]:
             return _record(model, False, "empty", code=200, latency_ms=latency,
                            finish_reason=str(meta.get("finish_reason") or ""),
                            quota=quota, error="content 为空")
+        json_ok = None
+        if provider == "zhipu":
+            base, extra, include_system, path = _probe_params(provider)
+            raw_json, _ = AS.call_text_openai_detailed(
+                base, _key(provider), model, AS.SUMMARY_SYSTEM, JSON_PROBE_PROMPT,
+                max_tokens=PROBE_MAX_TOKENS, timeout=PROBE_TIMEOUT,
+                extra_body=extra, include_system=include_system, path=path)
+            json_ok = _json_ok(raw_json)
         return _record(model, True, "ok", code=200, latency_ms=latency,
                        finish_reason=str(meta.get("finish_reason") or ""),
-                       quota=quota)
+                       quota=quota, json_ok=json_ok)
     except Exception as exc:
         latency = int((time.monotonic() - started) * 1000)
         code = _error_code(exc)

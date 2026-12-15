@@ -82,11 +82,36 @@ class TestProbing(unittest.TestCase):
         with mock.patch.object(AS.urllib.request, "urlopen",
                                return_value=_Resp(payload, {
                                    "X-RateLimit-Remaining": "42"})):
-            row = MP.probe_one("zhipu", "glm-x")
+            row = MP.probe_one("openrouter", "a/new:free")
         self.assertEqual(row["status"], "ok")
         self.assertEqual(row["quota"]["source"], "header")
         self.assertEqual(row["quota"]["remaining"], 42)
         self.assertGreater(row["score"], 70)
+
+    def test_zhipu_must_pass_strict_json_probe(self):
+        prose = {"choices": [{"message": {"content": "你好"},
+                              "finish_reason": "stop"}]}
+        strict = {"choices": [{"message": {"content": '{\"ok\":true}'},
+                               "finish_reason": "stop"}]}
+        with mock.patch.object(AS.urllib.request, "urlopen",
+                               side_effect=[_Resp(prose), _Resp(strict)]):
+            row = MP.probe_one("zhipu", "glm-4-flash")
+        self.assertEqual(row["status"], "ok")
+        self.assertTrue(row["json_ok"])
+
+        bad = {"choices": [{"message": {"content": "当然，{"},
+                           "finish_reason": "stop"}]}
+        with mock.patch.object(AS.urllib.request, "urlopen",
+                               side_effect=[_Resp(prose), _Resp(bad)]):
+            row = MP.probe_one("zhipu", "glm-4.1v-thinking-flash")
+        self.assertEqual(row["status"], "json_invalid")
+        self.assertEqual(row["score"], 0.0)
+        self.assertFalse(row["json_ok"])
+
+    def test_json_ok_accepts_fenced_object_only(self):
+        self.assertTrue(MP._json_ok('```json\n{"ok": true}\n```'))
+        self.assertFalse(MP._json_ok('解释：{"ok":true}'))
+        self.assertFalse(MP._json_ok('[{"ok":true}]'))
 
     def test_empty_content_is_not_counted_as_available(self):
         payload = {"choices": [{"message": {"content": None},

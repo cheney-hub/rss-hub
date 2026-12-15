@@ -132,11 +132,13 @@ def call_radar_ai(numbered_samples: Sequence[Tuple[int, str]],
         try:
             text = _backup(prompt, key, model)
             latency = int((time.monotonic() - started) * 1000)
-            if text and text.strip():
+            if text and text.strip() and parse_radar_json(
+                    text, len(numbered_samples)) is not None:
                 AS.record_model_result("zhipu", model, True, latency_ms=latency)
                 return text, ""
-            failures.append("%s: 空正文" % model)
-            AS.record_model_result("zhipu", model, False, reason="空正文",
+            why = "JSON 无效" if text and text.strip() else "空正文"
+            failures.append("%s: %s" % (model, why))
+            AS.record_model_result("zhipu", model, False, reason=why,
                                    latency_ms=latency)
         except Exception as exc:
             latency = int((time.monotonic() - started) * 1000)
