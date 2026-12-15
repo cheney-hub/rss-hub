@@ -63,6 +63,11 @@ _CN_WORD_PAIRS = frozenset((
 _WORD_START_CHARS = frozenset(pair[0] for pair in _CN_WORD_PAIRS)
 _LABEL_MIN_LEN = 6
 _LABEL_MAX_LEN = 16
+# 截断标签的省略标记（三个半角点），只加在语义未完结的短语后；
+# 它不计入正文的 16 字上限，完整短语与回退标签一律不加。
+LABEL_ELLIPSIS = "..."
+# 语义未完结判定的最短正文：更短的是核心短语选取，不是长度截断。
+LABEL_ELLIPSIS_MIN_LEN = 15
 
 
 def load_config() -> Dict[str, Any]:
@@ -345,9 +350,38 @@ def latest_of(members: List[Dict[str, Any]]) -> Dict[str, Any]:
     return best
 
 
+def _label_needs_ellipsis(phrase: str,
+                          members: List[Dict[str, Any]]) -> bool:
+    """判断选中短语是否语义未完结、需要末尾附省略号。
+
+    四条确定性判据（全部满足才加）：正文至少 15 字；不以数量/完结单位收尾；
+    是某条归一化标题的严格前缀且后面还有内容；紧接字符不全是虚词/副连词。
+    短短语是核心短语选取而非长度截断；数量单位与虚词分句属于自然收尾。
+    """
+    if len(phrase) < LABEL_ELLIPSIS_MIN_LEN:
+        return False
+    if phrase[-1].isdigit() or phrase[-1] in "亿万元倍个人次条项年月日时分":
+        return False
+    norms = [_normalize_for_label(it.get("title", "")) for it in members]
+    follows = [n[len(phrase)] for n in norms
+               if n.startswith(phrase) and len(n) > len(phrase)]
+    if not follows:
+        return False
+    tail = set(_PUNCT) | _LEADING_PARTICLES | _TRAILING_PARTICLES | \
+        set("再又就才便将已经正")
+    if all(c in tail for c in follows):
+        return False
+    return True
+
+
 def label_for(members: List[Dict[str, Any]],
               counter: Optional[Counter] = None) -> str:
-    """事件名：优先共有连续短语（6-16 字），无合规候选时回退词频 gram。"""
+    """事件名：优先共有连续短语（6-16 字），无合规候选时回退词频 gram。
+
+    选中短语若满足 ``_label_needs_ellipsis``（语义未完结），末尾附
+    ``LABEL_ELLIPSIS``；完整短语与所有回退路径不加。省略号不计入正文长度
+    上限，正文仍守 6-16 字，只有展示串最多到 19 字符。
+    """
     phrases: List[Tuple[float, bool, bool, int, int, str]] = []
     titles = [_normalize_for_label(it.get("title", "")) for it in members]
     for index, (text, cover) in enumerate(_common_substrings(members)):
@@ -359,7 +393,9 @@ def label_for(members: List[Dict[str, Any]],
                             not is_prefix, -len(phrase), index, phrase))
     if phrases:
         phrases.sort()
-        return phrases[0][5]
+        best = phrases[0]
+        return best[5] + (LABEL_ELLIPSIS
+                          if _label_needs_ellipsis(best[5], members) else "")
     # 回退保持旧口径：counter 只在无合规短语时启用，兼容调用方与既有测试。
     freq = counter if counter is not None else counter_for(members)
     floor = len(members) / 2.0

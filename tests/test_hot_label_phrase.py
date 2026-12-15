@@ -1,7 +1,7 @@
-"""v1.32.7 热点榜事件名回归：完整短语优先，不再切出字符 ngram 碎片。
+"""v1.32.8 热点榜事件名回归：完整短语优先，截断标签附 `...`。
 
 三组线上真实样本直接写死在用例里，断言的是修复后的可读短语；同时守住
-两条旧口径（共有 gram 回退、最新标题回退）与数字整体保护、性能哨兵。
+两条旧口径（共有 gram 回退、最新标题回退）、数字整体保护、省略号口径与性能哨兵。
 """
 import os
 import sys
@@ -63,27 +63,31 @@ class TestHotLabelPhrase(unittest.TestCase):
                 for i, t in enumerate(titles)]
 
     def assert_readable(self, label):
-        """事件名必须是 6-16 字的可读短语，且没有碎字开头。"""
-        self.assertGreaterEqual(len(label), 6)
-        self.assertLessEqual(len(label), 16)
-        self.assertNotIn(label[0], HC._LEADING_PARTICLES)
+        """正文必须是 6-16 字的可读短语（省略号不计），且没有碎字开头。"""
+        body = label[:-3] if label.endswith(HC.LABEL_ELLIPSIS) else label
+        self.assertGreaterEqual(len(body), 6)
+        self.assertLessEqual(len(body), 16)
+        self.assertNotIn(body[0], HC._LEADING_PARTICLES)
 
     def test_real_military_sample(self):
         label = HC.label_for(self.members(MILITARY))
         self.assertIn("不择手段", label)
         self.assertNotEqual(label, "不择手")
+        self.assertFalse(label.endswith(HC.LABEL_ELLIPSIS))
         self.assert_readable(label)
 
     def test_real_economy_sample(self):
         label = HC.label_for(self.members(ECONOMY))
         self.assertIn("经济运行", label)
         self.assertNotEqual(label, "11月")
+        self.assertFalse(label.endswith(HC.LABEL_ELLIPSIS))
         self.assert_readable(label)
 
     def test_real_gold_sample(self):
         label = HC.label_for(self.members(GOLD))
         self.assertIn("现货黄金", label)
         self.assertNotIn(label, ("0美元", "触及37"))
+        self.assertFalse(label.endswith(HC.LABEL_ELLIPSIS))
         self.assert_readable(label)
 
     def test_three_samples_have_distinct_labels(self):
@@ -104,10 +108,12 @@ class TestHotLabelPhrase(unittest.TestCase):
         self.assertIn("2026年度", label)
         self.assertIn("330亿", label)
         self.assertTrue(label.startswith("2026年度"))
+        self.assertFalse(label.endswith(HC.LABEL_ELLIPSIS))
 
     def test_single_member_keeps_whole_phrase(self):
         label = HC.label_for(self.members(("2026年度电影总票房破330亿",)))
         self.assertEqual(label, "2026年度电影总票房破330亿")
+        self.assertFalse(label.endswith(HC.LABEL_ELLIPSIS))
 
     def test_trim_label_protects_decimal_number(self):
         self.assertEqual(HC._trim_label("2026年度电影总票房破330亿"),
@@ -155,8 +161,10 @@ class TestHotLabelPhrase(unittest.TestCase):
             "新一代全国产超节点发布，提升我国算力供给能力",
             "新一代全国产超节点发布 提升我国算力供给能力",
         )))
-        self.assertGreaterEqual(len(label), 6)
-        self.assertLessEqual(len(label), 16)
+        body = label[:-3] if label.endswith(HC.LABEL_ELLIPSIS) else label
+        self.assertGreaterEqual(len(body), 6)
+        self.assertLessEqual(len(body), 16)
+        self.assertTrue(label.endswith(HC.LABEL_ELLIPSIS))
         self.assertTrue(label.startswith("新一代"))
         self.assertIn("发布", label)
         self.assertFalse(label.endswith(("算", "供", "能")))
@@ -168,10 +176,96 @@ class TestHotLabelPhrase(unittest.TestCase):
             "习近平出席二十国集团领导人峰会欢迎晚宴，发表重要讲话",
             "国家主席习近平出席二十国集团领导人峰会欢迎晚宴",
         )))
-        self.assertLessEqual(len(label), 16)
-        self.assertGreaterEqual(len(label), 6)
-        self.assertFalse(label.endswith("欢"))
+        body = label[:-3] if label.endswith(HC.LABEL_ELLIPSIS) else label
+        self.assertLessEqual(len(body), 16)
+        self.assertGreaterEqual(len(body), 6)
+        self.assertTrue(label.endswith(HC.LABEL_ELLIPSIS))
+        self.assertFalse(body.endswith("欢"))
         self.assertIn("峰会", label)
+
+    def test_truncated_samples_carry_one_ellipsis(self):
+        """三条线上截断样本：正文 6-16 字，末尾有且仅有一个省略号。"""
+        cases = (
+            (("新一代全国产超节点发布，提升我国算力供给能力",
+              "新一代全国产超节点发布 提升我国算力供给能力"),
+             "新一代全国产超节点发布提升我国"),
+            (("习近平出席二十国集团领导人峰会欢迎晚宴",
+              "习近平出席二十国集团领导人峰会欢迎晚宴，发表重要讲话",
+              "国家主席习近平出席二十国集团领导人峰会欢迎晚宴"),
+             "习近平出席二十国集团领导人峰会"),
+            (("媒体：英伟达暂停对中国交付多款合规AI芯片",
+              "消息：英伟达暂停对中国交付多款合规AI芯片，影响供应"),
+             "英伟达暂停对中国交付多款合规AI"),
+        )
+        for titles, body in cases:
+            label = HC.label_for(self.members(titles))
+            self.assertEqual(label, body + HC.LABEL_ELLIPSIS)
+            self.assertEqual(label.count(HC.LABEL_ELLIPSIS), 1)
+            self.assertNotIn(HC.LABEL_ELLIPSIS * 2, label)
+            self.assertGreaterEqual(len(body), 6)
+            self.assertLessEqual(len(body), 16)
+
+    def test_complete_samples_have_no_ellipsis(self):
+        """自然收尾的短语与量词收尾的 16 字正文都不加省略号。"""
+        cases = (
+            MILITARY, ECONOMY, GOLD,
+            ("2026年度电影总票房破330亿再创新高",
+             "2026年度电影总票房破330亿创新高"),
+        )
+        for titles in cases:
+            label = HC.label_for(self.members(titles))
+            self.assertNotIn(HC.LABEL_ELLIPSIS, label)
+            self.assert_readable(label)
+
+    def test_fallback_paths_have_no_ellipsis(self):
+        """回退路径（词频 gram / 最新标题 / 未命名事件）原样返回。"""
+        labels = (
+            HC.label_for(self.members(("甲乙", "丙丁", "戊己"))),
+            HC.label_for(self.members(("甲创新高乙", "丙创新高丁"))),
+            HC.label_for(self.members(("", "", ""))),
+            HC.label_for([]),
+        )
+        self.assertEqual(labels, ("戊己", "创新高", "未命名事件", "未命名事件"))
+        for label in labels:
+            self.assertNotIn(HC.LABEL_ELLIPSIS, label)
+
+    def test_ellipsis_length_boundary(self):
+        """正文 14 字不加、15 字且后接实词才加；省略号不计入 16 字上限。"""
+        short = HC.label_for(self.members((
+            "经济运行总体平稳向新向优态势明显",
+            "经济运行总体平稳向新向优态势向好",
+        )))
+        self.assertEqual(short, "经济运行总体平稳向新向优态势")
+        self.assertNotIn(HC.LABEL_ELLIPSIS, short)
+
+        long = HC.label_for(self.members((
+            "美国英伟达暂停对中国交付多款合规AI芯片",
+            "美国英伟达暂停对中国交付多款合法方案",
+        )))
+        body = long[:-3] if long.endswith(HC.LABEL_ELLIPSIS) else long
+        self.assertEqual(len(body), HC.LABEL_ELLIPSIS_MIN_LEN)
+        self.assertTrue(long.endswith(HC.LABEL_ELLIPSIS))
+        self.assertEqual(len(long), HC.LABEL_ELLIPSIS_MIN_LEN + 3)
+
+    def test_ellipsis_needs_strict_title_prefix(self):
+        """短语不在标题开头（中间截取）时视为完整，不加省略号。"""
+        label = HC.label_for(self.members((
+            "国家主席习近平出席二十国集团领导人峰会欢迎晚宴",
+            "副主席习近平出席二十国集团领导人峰会欢迎晚宴",
+        )))
+        self.assertNotIn(HC.LABEL_ELLIPSIS, label)
+        self.assertIn("习近平出席二十国集团领导人峰会", label)
+
+    def test_ellipsis_does_not_exceed_display_cap(self):
+        """16 字正文加省略号后展示为 19 字符，且只出现一次。"""
+        label = HC.label_for(self.members((
+            "美国英伟达暂停对中国交付多款合规AI芯片",
+            "美国英伟达暂停对中国交付多款合规AI芯片，影响供应",
+        )))
+        self.assertEqual(len(label), HC._LABEL_MAX_LEN + 3)
+        self.assertEqual(label[-3:], HC.LABEL_ELLIPSIS)
+        self.assertEqual(len(label[:-3]), HC._LABEL_MAX_LEN)
+        self.assertEqual(label.count(HC.LABEL_ELLIPSIS), 1)
 
     def test_hundred_members_within_two_seconds(self):
         titles = tuple("%s第%d条报道" % (GOLD[0], i) for i in range(100))
