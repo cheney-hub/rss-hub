@@ -161,6 +161,18 @@ class TestHotLabelPhrase(unittest.TestCase):
         self.assertIn("发布", label)
         self.assertFalse(label.endswith(("算", "供", "能")))
 
+    def test_g20_banquet_word_tail_is_protected(self):
+        """词表补「欢迎/晚宴」后，16 字硬切不得停在「…峰会欢」。"""
+        label = HC.label_for(self.members((
+            "习近平出席二十国集团领导人峰会欢迎晚宴",
+            "习近平出席二十国集团领导人峰会欢迎晚宴，发表重要讲话",
+            "国家主席习近平出席二十国集团领导人峰会欢迎晚宴",
+        )))
+        self.assertLessEqual(len(label), 16)
+        self.assertGreaterEqual(len(label), 6)
+        self.assertFalse(label.endswith("欢"))
+        self.assertIn("峰会", label)
+
     def test_hundred_members_within_two_seconds(self):
         titles = tuple("%s第%d条报道" % (GOLD[0], i) for i in range(100))
         titles = tuple(t[:60] for t in titles)
