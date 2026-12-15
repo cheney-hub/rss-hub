@@ -20,6 +20,9 @@ EnvironmentFile=-/home/user/site/zhipu.env
 EnvironmentFile=-/home/user/site/openrouter.env
 EnvironmentFile=-/home/user/site/pollinations.env
 ExecStart=/usr/bin/python3 /home/user/pi-pipeline/model_probe.py
+# 代码内巡检：探测成功后立刻校验注册表新鲜度、三个生产服务的指向与线上产物，
+# 结论写到 StateDirectory 的 weekly-check.json；不依赖 WorkBuddy 外部自动化。
+ExecStartPost=/usr/bin/python3 /home/user/pi-pipeline/model_probe.py --check
 NoNewPrivileges=yes
 PrivateTmp=yes
 PrivateDevices=yes

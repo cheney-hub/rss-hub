@@ -197,7 +197,13 @@ def ordered_models(provider: str, default: Optional[List[str]] = None,
                 score = 0.0
             ranked.append((score, str(row["name"]).strip()))
     ranked.sort(key=lambda item: (-item[0], item[1]))
-    return [name for _, name in ranked] or fallback
+    selected = [name for _, name in ranked]
+    # 动态链只列了一个模型时，运行时 429 就无路可退；始终补上静态默认做末端兜底，
+    # 顺序是「本周实测可用的排前面，老默认殿后」，既不浪费新模型也不锁死单点。
+    for name in fallback:
+        if name not in selected:
+            selected.append(name)
+    return selected
 
 
 def _score(row: Dict[str, Any]) -> float:

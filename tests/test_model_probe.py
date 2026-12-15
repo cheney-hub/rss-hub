@@ -172,5 +172,53 @@ class TestRegistryBuild(unittest.TestCase):
         self.assertEqual(open(path, encoding="utf-8").read(), before)
 
 
+class TestCodeHealthCheck(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.reg = os.path.join(self.tmp, "ai-models.json")
+        self.report = os.path.join(self.tmp, "weekly-check.json")
+        for name in MP.WATCHED_SERVICES:
+            with open(os.path.join(self.tmp, name), "w", encoding="utf-8") as handle:
+                handle.write("Environment=AI_MODEL_REGISTRY=" + MR.DEFAULT_PATH + "\n")
+        with open(os.path.join(self.tmp, "brief.html"), "w", encoding="utf-8") as handle:
+            handle.write("rss-hub v" + AS.AI_PAGE_VERSION)
+        with open(os.path.join(self.tmp, "radar.json"), "w", encoding="utf-8") as handle:
+            json.dump({"mode": "keyword"}, handle)
+        with open(os.path.join(self.tmp, "gate"), "w", encoding="utf-8") as handle:
+            handle.write("{}")
+        data = MR.empty_registry()
+        data["generated_at"] = MR.now_iso()
+        MR.save(data, self.reg)
+
+    def _patch_paths(self):
+        return (
+            mock.patch.dict(os.environ, {"AI_MODEL_REGISTRY": self.reg}),
+            mock.patch.object(MP, "SERVICE_DIR", self.tmp + os.sep),
+            mock.patch.object(MP, "BRIEF_OUT", os.path.join(self.tmp, "brief.html")),
+            mock.patch.object(MP, "RADAR_OUT", os.path.join(self.tmp, "radar.json")),
+            mock.patch.object(MP, "CF_GATE", os.path.join(self.tmp, "gate")),
+            mock.patch.object(MP, "CHECK_REPORT", self.report),
+        )
+
+    def test_check_health_writes_report_when_all_aligned(self):
+        patches = self._patch_paths()
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+            result = MP.check_health()
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["issues"], [])
+        self.assertTrue(result["report_written"])
+        self.assertTrue(os.path.exists(self.report))
+
+    def test_check_health_flags_service_not_reading_registry(self):
+        path = os.path.join(self.tmp, "m-landing.service")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("# no registry env\n")
+        patches = self._patch_paths()
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+            result = MP.check_health()
+        self.assertFalse(result["ok"])
+        self.assertTrue(any("m-landing.service" in issue for issue in result["issues"]))
+
+
 if __name__ == "__main__":
     unittest.main()

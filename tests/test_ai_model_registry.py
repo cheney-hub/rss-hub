@@ -83,7 +83,7 @@ class TestModelSelection(unittest.TestCase):
                 _row("broken", status="error", score=90)]
         _registry(self.path, MR.now_iso(), rows)
         self.assertEqual(MR.ordered_models("zhipu", ["static"], self.path),
-                         ["fast", "slow"])
+                         ["fast", "slow", "static"])
 
     def test_rate_limited_model_is_skipped_until_cooldown(self):
         future = (datetime.now(SGT) + timedelta(hours=1)).isoformat()
@@ -91,14 +91,14 @@ class TestModelSelection(unittest.TestCase):
                 _row("ready", score=60)]
         _registry(self.path, MR.now_iso(), rows)
         self.assertEqual(MR.ordered_models("zhipu", ["static"], self.path),
-                         ["ready"])
+                         ["ready", "static"])
 
     def test_expired_cooldown_model_comes_back(self):
         past = (datetime.now(SGT) - timedelta(minutes=5)).isoformat()
         rows = [_row("back", status="rate_limited", cooldown=past)]
         _registry(self.path, MR.now_iso(), rows)
         self.assertEqual(MR.ordered_models("zhipu", ["static"], self.path),
-                         ["back"])
+                         ["back", "static"])
 
     def test_empty_active_section_falls_back(self):
         _registry(self.path, MR.now_iso(), [])

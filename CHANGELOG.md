@@ -13,7 +13,7 @@
 - **现象**：v1.32.9 把智谱链写死成 `glm-4.5-flash → glm-4-flash → glm-4.7-flash`，但 2026-12-15 晚间复测发现 `glm-4.5-flash` 与 `glm-4.7-flash` 都 429（1305），而官方模型列表里 `glm-4.5`、`glm-4.5-air`、`glm-4.6`、`glm-4.7` 都能返回中文正文；智谱官方免费页每周可能新增/下架模型，OpenRouter `:free` 名单与上游限流也天天变。硬编码链既追不上新模型，也无法反映「每个模型额度不同」。
 - **实测**：Pi 上从智谱文档原始 HTML 抓到 `/cn/guide/models/free/` 链接、`/api/paas/v4/models` 能列全量模型；OpenRouter `/api/v1/models` 现有 13 个 `:free`，其中多数 reasoning 模型 `content=None`；Pollinations `/models` 仍只有会硬 400 的 `openai-fast`。小 prompt（max_tokens=24）实测能在 1–3 秒内区分「可用 / 空正文 / 429」；上线首轮发现 `glm-4.1v-thinking-flash` 能写中文但热点 JSON 解析失败，因此补了严格 JSON 二次探测，能写正文不等于能进热点链。
 - **修复**：新增 `Pi/ai_model_registry.py`（原子写、新鲜度 10 天、评分排序、逐模型冷却、读写失败一律回退静态默认）与 `Pi/model_probe.py`（智谱官方免费页 + 模型列表、OpenRouter `:free`、Pollinations aliases 四源发现；小 prompt 探测并记录 HTTP 码/延迟/finish_reason/响应头剩余额度，智谱候选另做严格 JSON 二次探测；每周日 03:20 SGT 由 `ai-model-refresh.timer` 跑）。`ai_summary._zhipu_models()` 在 env 未显式覆盖时改读注册表；新增动态 OpenRouter 免费层（注册表有可用模型且有 key 才走，最多 3 个），Cloudflare 双窗口门闩零改动；生产调用结果通过 `record_model_result()` 回写成功/失败与两小时冷却，简报与热点雷达共用。`Pi/hot_ai.py` 主路也走注册表模型。
-- **影响面**：新增 23 例离线测试（`test_ai_model_registry.py` 12 例、`test_model_probe.py` 11 例），总数 816 → 839；新增 systemd 周任务与 WorkBuddy 周巡检自动化；发版五件套 + `AI_PAGE_VERSION` + 四页脚 + `feed.xml` generator 同步 1.33.0。注册表缺失/损坏/过期时行为与 1.32.9 完全一致，不消耗额外免费额度。
+- **影响面**：新增 25 例离线测试（`test_ai_model_registry.py` 12 例、`test_model_probe.py` 13 例），总数 816 → 841；新增 systemd 周任务；巡检也做在代码内（`model_probe.py --check` 由 `ExecStartPost` 调用，校验注册表新鲜度、三个生产服务指向、页面版本/热点模式/CF 门闩并写 `weekly-check.json`），不再依赖 WorkBuddy 外部自动化；发版五件套 + `AI_PAGE_VERSION` + 四页脚 + `feed.xml` generator 同步 1.33.0。注册表缺失/损坏/过期时行为与 1.32.9 完全一致，不消耗额外免费额度。
 
 ## [1.32.9] - 2026-12-15
 

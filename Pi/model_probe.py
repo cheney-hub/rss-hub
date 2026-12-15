@@ -19,6 +19,7 @@ import argparse
 import json
 import os
 import re
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -34,6 +35,13 @@ JSON_PROBE_PROMPT = '只输出严格 JSON：{"ok":true}，不要任何解释或�
 PROBE_MAX_TOKENS = 24
 PROBE_TIMEOUT = 20
 MAX_PROBES = {"zhipu": 8, "openrouter": 8, "pollinations": 6}
+# 代码内巡检读的路径集中成常量，单测可整体改到临时目录，不碰 Pi 真实产物。
+SERVICE_DIR = "/etc/systemd/system/"
+BRIEF_OUT = "/dev/shm/rss-hub/ai-brief.html"
+RADAR_OUT = "/dev/shm/rss-hub/ai-radar.json"
+CF_GATE = "/dev/shm/rss-hub/.cf-brief-day"
+CHECK_REPORT = "/var/lib/rss-hub-models/weekly-check.json"
+WATCHED_SERVICES = ("ai-brief.service", "hot-topics.service", "m-landing.service")
 _HEADERS = {"User-Agent": "rss-hub-model-probe/1.0"}
 
 
@@ -284,7 +292,7 @@ def build_registry() -> Dict[str, Any]:
 
 
 def summarize(data: Dict[str, Any]) -> Dict[str, Any]:
-    """给 WorkBuddy 自动化读的精简摘要：本周可用 / 不可用模型各有哪些。"""
+    """给自动化与巡检报告读的精简摘要：本周可用 / 不可用模型各有哪些。"""
     out: Dict[str, Any] = {"generated_at": data.get("generated_at", ""),
                            "providers": {}}
     for provider, section in (data.get("providers") or {}).items():
@@ -297,10 +305,98 @@ def summarize(data: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+def _service_alignment() -> List[str]:
+    """三个生产服务必须都读同一份注册表，否则周更只在一部分链上生效。"""
+    issues = []
+    expected = "AI_MODEL_REGISTRY=" + MR.DEFAULT_PATH
+    for name in WATCHED_SERVICES:
+        try:
+            with open(os.path.join(SERVICE_DIR, name), encoding="utf-8") as handle:
+                text = handle.read()
+        except (OSError, UnicodeError) as exc:
+            issues.append("%s 读不到（%s）" % (name, exc))
+            continue
+        if expected not in text:
+            issues.append("%s 未指向 %s" % (name, MR.DEFAULT_PATH))
+    return issues
+
+
+def _page_alignment() -> List[str]:
+    """检查页面版本、热点模式与 CF 门闩，确认周任务没有误伤线上产物。"""
+    issues = []
+    try:
+        with open(BRIEF_OUT, encoding="utf-8") as handle:
+            if AS.AI_PAGE_VERSION not in handle.read():
+                issues.append("ai-brief.html 页脚版本不是 %s" % AS.AI_PAGE_VERSION)
+    except (OSError, UnicodeError) as exc:
+        issues.append("ai-brief.html 读不到（%s）" % exc)
+    try:
+        with open(RADAR_OUT, encoding="utf-8") as handle:
+            mode = json.load(handle).get("mode")
+        if mode not in ("ai", "keyword"):
+            issues.append("ai-radar.json mode 异常（%s）" % mode)
+    except (OSError, UnicodeError, ValueError, TypeError) as exc:
+        issues.append("ai-radar.json 读不到（%s）" % exc)
+    if not os.path.exists(CF_GATE):
+        issues.append("CF 门闩不存在，需确认窗口尚未使用")
+    return issues
+
+
+def _write_report(report: Dict[str, Any]) -> bool:
+    """巡检报告原子写到 StateDirectory；失败只记日志，不改变巡检结论。"""
+    target = CHECK_REPORT
+    fd, tmp = -1, ""
+    try:
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(target) or ".",
+                                   prefix=".weekly-check-", suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            fd = -1
+            json.dump(report, handle, ensure_ascii=False, indent=2)
+        os.replace(tmp, target)
+        return True
+    except (OSError, ValueError, TypeError):
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+        return False
+
+
+def check_health() -> Dict[str, Any]:
+    """代码内巡检：注册表新鲜度 + 三服务指向 + 线上产物，写报告并返回结论。"""
+    data = MR.load()
+    fresh = MR.is_fresh(data)
+    issues = [] if fresh else ["注册表缺失/损坏/过期，生产已回退静态链"]
+    issues.extend(_service_alignment())
+    issues.extend(_page_alignment())
+    report = {
+        "checked_at": MR.now_iso(),
+        "ok": not issues,
+        "registry_generated_at": data.get("generated_at", ""),
+        "summary": summarize(data),
+        "issues": issues,
+    }
+    written = _write_report(report)
+    report["report_written"] = written
+    return report
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="每周探测并更新免费 AI 模型注册表")
     parser.add_argument("--dry-run", action="store_true", help="只打印结果，不写注册表")
+    parser.add_argument("--check", action="store_true",
+                        help="只做代码内巡检，写 weekly-check.json，不做模型探测")
     args = parser.parse_args()
+    if args.check:
+        report = check_health()
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
     data = build_registry()
     if args.dry_run:
         written = True
