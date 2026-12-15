@@ -12,12 +12,18 @@
   generate_summary(prompt, retries, delay, openrouter_model=None)
   clean_summary(text) / render_summary_html(text, model, route, window, count)
 
-生产约定（2026-12-06 用户拍板的三层链）：
+生产约定（2026-12-06 用户拍板的三层链；2026-12-15 按实测校准免费模型）：
   * 第一层：**Pollinations Classic 匿名通道**（model=openai-fast），无需真实 key；
     402 FREE_LIMIT / 503 按退避重试，最多 4 次重试。可选 `POLLINATIONS_USE_KEY=1`
     + `POLLINATIONS_API_KEY` 切到新平台（model=openai）。
-  * 第二层：**智谱 GLM-4.7-Flash**（glm-4.7-flash），仅当 ZHIPU_API_KEY 或
-    BIGMODEL_API_KEY 非空才调用；body 带 thinking:{"type":"disabled"}、stream:false。
+    2026-12-15 实测匿名档后端把 openai-fast 解析成失效的 `openai/gpt-6-luna:classic`
+    并固定返回 400 BAD_REQUEST，同时匿名档限 1 次/45 秒；这类硬 400 不再重试，
+    一次失败立刻降级，避免每 4 小时白烧 5 次请求 + 30 秒退避。
+  * 第二层：**智谱免费 Flash 模型链**，默认 `glm-4.5-flash` → `glm-4-flash` →
+    `glm-4.7-flash`；仅当 ZHIPU_API_KEY 或 BIGMODEL_API_KEY 非空才调用；body 带
+    thinking:{"type":"disabled"}、stream:false。4.7 免费档持续 429，前两个 2026-12-15
+    实测可用；任一模型失败/空正文按序换下一个，全链失败才降级 Cloudflare。
+    `ZHIPU_MODELS`（逗号分隔）可整体覆盖，`ZHIPU_MODEL` 仍可只覆盖首选模型。
   * 第三层：**Cloudflare Workers AI 免费档**（LLM_API_KEY / LLM_BASE_URL / LLM_MODEL），
     SGT 仅在中午（`11-14`）和晚上（`20-23`）两个窗口放行（`AI_BRIEF_CF_HOURS` 默认
     `11-14,20-23`），每个窗口当天各调用一次、一天最多两次，受窗口门闩
@@ -27,6 +33,9 @@
     2026-12-15 实测：白天 CF `@cf/meta/llama-3.1-8b-instruct-fp8-fast` 正常返回中文正文，
     而 Pollinations 匿名 / 智谱白天 400/429 抖动；因免费额度受限，不放全天，
     改为中午 / 晚上各留一次兜底机会。
+    2026-12-15 复核：智谱免费档是中兴的主力；Pollinations 匿名档已失效；
+    Gemini 官方 API 仍拒绝 Pi 的香港出口（FAILED_PRECONDITION）；OpenRouter 免费
+    模型多被上游限流；Groq 免费档（100 次/天）需自行注册 key，暂不内置。
   * 三层全挂返回 (None, "", "")，上层保留上一期页面；
     `AI_BRIEF_USE_OPENROUTER=1` 是保留的实验链（OpenRouter 主→备→CF），默认关闭。
   * 不直连 Gemini、不接 Groq；页面显示 AI 返回的**中文摘要正文**，不是榜单。
@@ -86,9 +95,13 @@ _POLLINATIONS_MAX_TOKENS = 1200
 _POLLINATIONS_TEMPERATURE = 0.3          # 实测不产生空正文
 _POLLINATIONS_MAX_RETRIES = 4            # 首次 + 最多 4 次重试（402/503 退避）
 _POLLINATIONS_TIMEOUT = 90
-# 三层链第二层：智谱 GLM-4.7-Flash（OpenAI 兼容端点）。
+# 三层链第二层：智谱免费 Flash 链（OpenAI 兼容端点）。
+# 2026-12-15 实测：4.7 免费档持续 429（1305 访问量过大），4.5 / 4-flash 均正常
+# 返回中文正文；官方模型页把两者都标为「免费文本模型」。首选 4.5，其次 4-flash，
+# 最后才试 4.7，避免每次都撞限流。环境变量可整体改链或只改首选。
 ZHIPU_ENDPOINT = "https://" + "open.bigmodel.cn/api/paas/v4/"
-ZHIPU_MODEL = "glm-4.7-flash"
+ZHIPU_MODEL = "glm-4.5-flash"
+ZHIPU_FALLBACK_MODELS = ("glm-4-flash", "glm-4.7-flash")
 _ZHIPU_MAX_TOKENS = 1200
 _ZHIPU_TEMPERATURE = 0.2
 # 三层链第三层：Cloudflare 的窗口门闩（中午/晚上各一次）与放行档位（SGT）。
@@ -96,7 +109,7 @@ CF_DAY_GATE = "/dev/shm/rss-hub/.cf-brief-day"
 CF_HOURS_DEFAULT = "11-14,20-23"
 
 PAGE_TITLE = "AI 新闻摘要 · 近四小时 RSS 新闻"
-AI_PAGE_VERSION = "1.32.8"     # 发版时随 version.py / CHANGELOG 四件套一起改
+AI_PAGE_VERSION = "1.32.9"     # 发版时随 version.py / CHANGELOG 四件套一起改
 
 SUMMARY_SYSTEM = (
     "你是一名中文新闻编辑。只依据用户给出的 RSS 新闻条目写一份中文简报，"
@@ -338,6 +351,19 @@ def _error_detail(exc: Exception) -> str:
     return detail
 
 
+def _pollinations_retryable(exc: Exception) -> bool:
+    """硬 400（别名失效 / 参数非法）不重试：同一请求重试五次也只会同样失败。
+
+    402/429/503 仍走原有退避；其它网络抖动也照旧重试。2026-12-15 线上
+    `openai-fast` 被后端解析成失效别名，每轮白等 30 秒，这里直接砍掉。
+    """
+    if getattr(exc, "code", None) == 400:
+        return False
+    detail = _error_detail(exc)
+    bad = ("BAD_REQUEST", "Invalid model or alias", "invalid_request_error")
+    return not any(token in detail for token in bad)
+
+
 def _pollinations_wait(exc: Exception, attempt: int) -> float:
     """402/429 按 Retry-After 多等 3 秒（上限 60）；503 等 10–15 秒；其余线性退避（2×attempt，封顶 30 秒）。"""
     detail = _error_detail(exc)
@@ -390,6 +416,10 @@ def _call_pollinations(prompt: str) -> Optional[Tuple[str, str, str]]:
                 return text, model, "Pollinations"
             raise ValueError("模型返回的 content 为空或不是文本")
         except Exception as exc:
+            if not _pollinations_retryable(exc):
+                _log("摘要通道：%s 返回不可重试错误（%s），直接降级下一层"
+                     % (label, exc))
+                return None
             if attempt >= attempts:
                 _log("摘要通道：%s 共 %d 次尝试全部失败（%s），降级下一层"
                      % (label, attempts, exc))
@@ -401,25 +431,49 @@ def _call_pollinations(prompt: str) -> Optional[Tuple[str, str, str]]:
     return None
 
 
+def _zhipu_models() -> List[str]:
+    """智谱免费模型顺序：ZHIPU_MODELS 整体覆盖，否则 ZHIPU_MODEL 打头再去重补齐。
+
+    首选模型可由 `ZHIPU_MODEL` 单独覆盖（历史接口），但默认仍保留 4-flash /
+    4.7-flash 两级兜底；`ZHIPU_MODELS` 是 2026-12-15 新增的整链开关。
+    """
+    raw = os.environ.get("ZHIPU_MODELS", "").strip()
+    if raw:
+        models = [m.strip() for m in raw.split(",") if m.strip()]
+    else:
+        primary = os.environ.get("ZHIPU_MODEL", "").strip() or ZHIPU_MODEL
+        models = [primary] + [m for m in (ZHIPU_MODEL,) + ZHIPU_FALLBACK_MODELS
+                              if m != primary]
+    out: List[str] = []
+    for model in models:
+        if model not in out:
+            out.append(model)
+    return out
+
+
 def _call_zhipu(prompt: str) -> Optional[Tuple[str, str, str]]:
-    """三层链第二层：智谱 GLM-4.7-Flash；无 key 跳过，429/5xx 不重试直接降级。"""
+    """三层链第二层：智谱免费 Flash 模型链；无 key 跳过，逐模型失败换下一个。"""
     key = (os.environ.get("ZHIPU_API_KEY", "").strip()
            or os.environ.get("BIGMODEL_API_KEY", "").strip())
     if not key:
         _log("摘要通道：缺少 ZHIPU_API_KEY / BIGMODEL_API_KEY，跳过智谱备用通道")
         return None
     extra = {"thinking": {"type": "disabled"}, "stream": False}
-    try:
-        raw = call_text_openai(ZHIPU_ENDPOINT, key, ZHIPU_MODEL, SUMMARY_SYSTEM,
-                               prompt, max_tokens=_ZHIPU_MAX_TOKENS,
-                               temperature=_ZHIPU_TEMPERATURE, extra_body=extra)
-        text = clean_summary(raw)
-        if text:
-            _log("摘要通道：智谱 GLM（模型 %s）" % ZHIPU_MODEL)
-            return text, ZHIPU_MODEL, "Zhipu"
-        _log("摘要通道：智谱返回空正文，降级 Cloudflare")
-    except Exception as exc:
-        _log("摘要通道：智谱调用失败（%s），降级 Cloudflare" % exc)
+    for model in _zhipu_models():
+        try:
+            raw = call_text_openai(ZHIPU_ENDPOINT, key, model, SUMMARY_SYSTEM,
+                                   prompt, max_tokens=_ZHIPU_MAX_TOKENS,
+                                   temperature=_ZHIPU_TEMPERATURE,
+                                   extra_body=extra)
+            text = clean_summary(raw)
+            if text:
+                _log("摘要通道：智谱免费 GLM（模型 %s）" % model)
+                return text, model, "Zhipu"
+            _log("摘要通道：智谱 %s 返回空正文，换下一个免费模型" % model)
+        except Exception as exc:
+            _log("摘要通道：智谱 %s 调用失败（%s），换下一个免费模型"
+                 % (model, exc))
+    _log("摘要通道：智谱免费模型链全部失败，降级 Cloudflare")
     return None
 
 
@@ -646,8 +700,9 @@ def generate_summary(prompt: str, retries: int = 2, delay: int = 2,
                      ) -> Tuple[Optional[str], str, str]:
     """取摘要，返回 (正文, 模型名, 通道名)；失败返回 (None, "", "")。
 
-    生产默认三层链：Pollinations（匿名或可选 key 平台）→ 智谱 GLM（有 key 才走）
-    → Cloudflare（中午/晚上双窗口各一次，一天最多两次）→ 全挂由上层保上一期。
+    生产默认三层链：Pollinations（匿名或可选 key 平台，硬 400 不重试）→ 智谱免费
+    Flash 模型链（有 key 才走，4.5 → 4-flash → 4.7）→ Cloudflare（中午/晚上双窗口
+    各一次，一天最多两次）→ 全挂由上层保上一期。
     `AI_BRIEF_USE_OPENROUTER=1` 时改走保留的 OpenRouter 实验链，默认关闭。
     `openrouter_model` 仅实验链使用；前四个位置参数与老调用一致。
     """

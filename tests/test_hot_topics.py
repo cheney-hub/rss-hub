@@ -713,7 +713,8 @@ class TestRouting(unittest.TestCase):
         with mock.patch.object(HA.AS, "call_text_openai",
                                side_effect=RuntimeError("全挂")) as call:
             groups, reason = HA.merge_clusters([(1, "标题")], cfg)
-        self.assertEqual(call.call_count, 2)
+        # 匿名 1 次 + 智谱免费模型链逐个试完；全挂才降级关键词榜
+        self.assertEqual(call.call_count, 1 + len(AS._zhipu_models()))
         self.assertIsNone(groups)
         self.assertIn("失败", reason)
 

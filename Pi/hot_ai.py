@@ -2,8 +2,8 @@
 # -*- coding: utf-8 -*-
 """热点榜的事件归并与通道路由（v1.28.0）。
 
-只有两条路：匿名文本端点（主）→ 可选智谱（备）。整批失败由
-hot_core.AICluster 退回 KeywordCluster，绝不白屏、绝不重试风暴。
+只有两条路：匿名文本端点（主）→ 可选智谱（备，内部按 ai_summary 的免费模型链
+逐路尝试）。整批失败由 hot_core.AICluster 退回 KeywordCluster，绝不白屏、绝不重试风暴。
 本模块不读任何按天计次的一次性门闩——热点榜每小时跑，那种门闩会吃掉当天名额。
 """
 import json
@@ -89,12 +89,13 @@ def _primary(prompt: str) -> str:
         include_system=False, timeout=AS._POLLINATIONS_TIMEOUT, path="")
 
 
-def _backup(prompt: str, key: str) -> str:
+def _backup(prompt: str, key: str, model: Optional[str] = None) -> str:
     """备路：仅 key 非空时调用；与 ai_summary / m_filter 的智谱口径保持一致。
     显式关思考模式（免得 token 全烧在推理上）+ stream=False（要求是完整 JSON，
-    流式返回会让 call_text_openai 的一次性 json 解析失败，白降级到关键词榜）。"""
+    流式返回会让 call_text_openai 的一次性 json 解析失败，白降级到关键词榜）。
+    model 默认取 ai_summary 的首选免费模型；调用方按顺序换模型时显式传入。"""
     return AS.call_text_openai(
-        AS.ZHIPU_ENDPOINT, key, AS.ZHIPU_MODEL, RADAR_SYSTEM, prompt,
+        AS.ZHIPU_ENDPOINT, key, model or AS.ZHIPU_MODEL, RADAR_SYSTEM, prompt,
         max_tokens=AS._ZHIPU_MAX_TOKENS,
         extra_body={"thinking": {"type": "disabled"}, "stream": False})
 
@@ -114,13 +115,19 @@ def call_radar_ai(numbered_samples: Sequence[Tuple[int, str]],
     key = str(config.get("zhipu_key") or "")
     if not key:
         return None, "匿名通道失败且没有备用 key（%s）" % primary_error
-    try:
-        text = _backup(prompt, key)
-        if text and text.strip():
-            return text, ""
-    except Exception as exc:
-        return None, "备用通道也失败（%s: %s）" % (type(exc).__name__, exc)
-    return None, "备用通道返回空正文"
+    # 2026-12-15：4.7 免费档持续 429，改为按 ai_summary 的免费模型链逐路尝试；
+    # 每小时一次的量不影响按天计次的一次性门闩，这里不碰任何按天计次通道。
+    failures = []
+    for model in AS._zhipu_models():
+        try:
+            text = _backup(prompt, key, model)
+            if text and text.strip():
+                return text, ""
+            failures.append("%s: 空正文" % model)
+        except Exception as exc:
+            failures.append("%s: %s: %s" % (model, type(exc).__name__, exc))
+        _log("智谱免费模型 %s 不可用，换下一个" % model)
+    return None, "备用通道也失败（%s）" % "; ".join(failures)
 
 
 def merge_clusters(numbered_samples: Sequence[Tuple[int, str]],

@@ -6,6 +6,15 @@
 每次改动都在这里记一条。**改排版必须重跑 `tools/golden_snapshot.py --write` 更新行为基线**，
 并把「改了什么、为什么」写在这份文件里——否则下次没人知道基线是被谁动的。
 
+## [1.32.9] - 2026-12-15
+
+### **P1** 免费算力重整：智谱 Flash 模型链救回简报与热点雷达，Pollinations 硬 400 不再空转
+
+- **现象**：线上 `journalctl` 复核，2026-12-15 全天 `ai-brief.service` 每 4 小时都在 Pollinations 匿名通道上 5 次 400 重试 + 30 秒退避，智谱 `glm-4.7-flash` 持续 429，简报只能靠 Cloudflare 中午 / 晚上两次兜底；`hot-topics.service` 每小时同样主路 400、备路 429，热点榜一整天都是 `mode=keyword`，AI 归并形同虚设。
+- **实测**：Pollinations `/models` 现只列 `openai-fast`，但后端把它解析成失效的 `openai/gpt-6-luna:classic`，固定 400 BAD_REQUEST，匿名档还限 1 次 / 45 秒；智谱官方模型页把 `glm-4.7-flash`、`glm-4.5-flash`、`glm-4-flash-250414` 都列为免费文本模型，Pi 上用真实 12,751 字符简报 prompt 与热点 JSON prompt 实测：**4.5 / 4-flash 均 200 且正文合法，4.7 持续 429（1305）**；Gemini 换了 `gemini-3.5-flash-lite` / `gemini-3.8-flash` 仍以香港出口 `FAILED_PRECONDITION` 拒绝；OpenRouter 现存 13 个 `:free` 模型多数上游 429，仅 `liquid/lfm-3-1.7b:free` 可用但输出过短；Groq 免费档 100 次 / 天需自行注册 key，暂不内置。
+- **修复**：`Pi/ai_summary.py` 将 `ZHIPU_MODEL` 默认改为 `glm-4.5-flash`，新增 `ZHIPU_FALLBACK_MODELS` 与 `_zhipu_models()`（支持 `ZHIPU_MODELS` 整链覆盖、`ZHIPU_MODEL` 只改首选），`_call_zhipu()` 按 4.5 → 4-flash → 4.7 逐路尝试、空正文/报错换下一个，全链失败才降级 Cloudflare；新增 `_pollinations_retryable()`，硬 400（别名失效/参数非法）一次失败立刻降级，402/429/503 仍按原退避。`Pi/hot_ai.py` 备用通道同步走这条免费模型链，`_backup(prompt, key, model=None)` 加可选模型参数，全失败才退关键词榜。Cloudflare 中午/晚上各一次的门闩语义、窗口档位、OpenRouter 实验链、按天计次通道零改动；`tests/golden.txt` 与渲染层不重生成。
+- **影响面**：简报通道从「400×5 + 429 → 保上一期」变为「400×1 → 智谱 4.5 出稿」，不再消耗 CF 额度；热点榜恢复 `mode=ai`。新增 `tests/test_free_ai_capacity.py` 8 例（免费链顺序/env 覆盖/429 换模型/全链失败/BAD_REQUEST 不重试/402 仍重试/热点第二模型恢复/成功不碰 CF 门闩），`tests/test_hot_topics.py` 适配全挂用例的调用次数，总数 808 → 816；发版五件套 + `AI_PAGE_VERSION` + 四页脚 + `feed.xml` generator 同步 1.32.9。
+
 ## [1.32.8] - 2026-12-15
 
 ### **P2** 热点榜截断标签末尾加 `...`，提示语义未完结

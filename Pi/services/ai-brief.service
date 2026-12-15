@@ -12,7 +12,8 @@ Environment=PYTHONUNBUFFERED=1
 Environment=TZ=Asia/Shanghai
 Environment=OUT_HTML=/dev/shm/rss-hub/ai-brief.html
 Environment=AI_ACCUM_PATH=/dev/shm/rss-hub/ai-accum.json
-# 生产三层链：Pollinations 匿名 → 智谱 GLM（有 key 才走）→ Cloudflare（中午/晚上双窗口各一次）。
+# 生产三层链：Pollinations 匿名（硬 400 不重试）→ 智谱免费 Flash 链 4.5→4-flash→4.7
+# （有 key 才走，429/空正文换下一个）→ Cloudflare（中午/晚上双窗口各一次）。
 # 新平台默认关闭：只有 POLLINATIONS_USE_KEY=1 且 POLLINATIONS_API_KEY 非空才切带 key 端点。
 Environment=POLLINATIONS_USE_KEY=0
 # CF 仅中午 11-14、晚上 20-23 两个窗口放行（含端点），各用一次、一天最多两次；
