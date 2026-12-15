@@ -80,13 +80,13 @@ def _parse_group(row: Any, max_index: int) -> Optional[Dict[str, Any]]:
 
 
 def _primary(prompt: str) -> str:
-    """主路：匿名 Classic；path="" 表示 /openai 本身就是完整端点。"""
+    """主路：匿名 Classic；模型与端点走 ai_summary 的统一目标（注册可热替换）。"""
+    base, key, model, path, _ = AS._pollinations_target()
     return AS.call_text_openai(
-        AS.POLLINATIONS_ENDPOINT, AS.POLLINATIONS_PLACEHOLDER_KEY,
-        AS.POLLINATIONS_MODEL, RADAR_SYSTEM, prompt,
+        base, key, model, RADAR_SYSTEM, prompt,
         max_tokens=AS._POLLINATIONS_MAX_TOKENS,
         temperature=AS._POLLINATIONS_TEMPERATURE,
-        include_system=False, timeout=AS._POLLINATIONS_TIMEOUT, path="")
+        include_system=False, timeout=AS._POLLINATIONS_TIMEOUT, path=path)
 
 
 def _backup(prompt: str, key: str, model: Optional[str] = None) -> str:
@@ -104,13 +104,22 @@ def call_radar_ai(numbered_samples: Sequence[Tuple[int, str]],
                   config: Dict[str, Any]) -> Tuple[Optional[str], str]:
     """两路依序尝试，返回 (正文, 失败原因)；正文成功时原因空串。"""
     prompt = build_prompt(numbered_samples)
+    primary_model = AS._pollinations_target()[2]
+    started = time.monotonic()
     try:
         text = _primary(prompt)
+        latency = int((time.monotonic() - started) * 1000)
         if text and text.strip():
+            AS.record_model_result("pollinations", primary_model, True,
+                                   latency_ms=latency)
             return text, ""
         primary_error = "返回空正文"
+        AS.record_model_result("pollinations", primary_model, False,
+                               reason=primary_error, latency_ms=latency)
     except Exception as exc:
         primary_error = "%s: %s" % (type(exc).__name__, exc)
+        AS.record_model_result("pollinations", primary_model, False,
+                               reason=primary_error)
     _log("匿名通道失败（%s），尝试备用通道" % primary_error)
     key = str(config.get("zhipu_key") or "")
     if not key:
@@ -119,13 +128,21 @@ def call_radar_ai(numbered_samples: Sequence[Tuple[int, str]],
     # 每小时一次的量不影响按天计次的一次性门闩，这里不碰任何按天计次通道。
     failures = []
     for model in AS._zhipu_models():
+        started = time.monotonic()
         try:
             text = _backup(prompt, key, model)
+            latency = int((time.monotonic() - started) * 1000)
             if text and text.strip():
+                AS.record_model_result("zhipu", model, True, latency_ms=latency)
                 return text, ""
             failures.append("%s: 空正文" % model)
+            AS.record_model_result("zhipu", model, False, reason="空正文",
+                                   latency_ms=latency)
         except Exception as exc:
+            latency = int((time.monotonic() - started) * 1000)
             failures.append("%s: %s: %s" % (model, type(exc).__name__, exc))
+            AS.record_model_result("zhipu", model, False, reason=str(exc),
+                                   latency_ms=latency)
         _log("智谱免费模型 %s 不可用，换下一个" % model)
     return None, "备用通道也失败（%s）" % "; ".join(failures)
 

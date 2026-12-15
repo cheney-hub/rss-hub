@@ -110,19 +110,18 @@ def _parse(raw, channel):
 
 
 def _default_channels():
-    """Return Pollinations first and Zhipu second; never Cloudflare."""
+    """Return Pollinations first, then the weekly-refreshed Zhipu chain; never Cloudflare."""
     base, key, model, path, label = ai_summary._pollinations_target()
-    first = Channel(label, base, key, model, path or "/chat/completions")
+    channels = [Channel(label, base, key, model, path or "/chat/completions")]
     zhipu_key = (os.environ.get("ZHIPU_API_KEY", "").strip()
                  or os.environ.get("BIGMODEL_API_KEY", "").strip())
     if not zhipu_key:
-        return [first]
-    second = Channel("Zhipu", ai_summary.ZHIPU_ENDPOINT, zhipu_key,
-                     ai_summary.ZHIPU_MODEL,
-                     extra_body={"thinking": {"type": "disabled"},
-                                 "stream": False},
-                     include_system=True)
-    return [first, second]
+        return channels
+    extra = {"thinking": {"type": "disabled"}, "stream": False}
+    for name in ai_summary._zhipu_models():
+        channels.append(Channel("Zhipu", ai_summary.ZHIPU_ENDPOINT, zhipu_key,
+                                name, extra_body=extra, include_system=True))
+    return channels
 
 
 def classify(text, channels=None):

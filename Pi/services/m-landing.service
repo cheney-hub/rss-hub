@@ -10,6 +10,8 @@ WorkingDirectory=/home/user/pi-pipeline
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=TZ=UTC
+# 意见 AI 点评只读周更模型注册表；缺失/过期时回退静态默认链。
+Environment=AI_MODEL_REGISTRY=/var/lib/rss-hub-models/ai-models.json
 # 过滤器只用 Pollinations 匿名通道 + 智谱；不加载 OpenRouter / Cloudflare 的 env。
 EnvironmentFile=-/home/user/site/zhipu.env
 EnvironmentFile=-/home/user/site/pollinations.env

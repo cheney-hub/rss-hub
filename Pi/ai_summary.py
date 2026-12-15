@@ -12,31 +12,26 @@
   generate_summary(prompt, retries, delay, openrouter_model=None)
   clean_summary(text) / render_summary_html(text, model, route, window, count)
 
-生产约定（2026-12-06 用户拍板的三层链；2026-12-15 按实测校准免费模型）：
-  * 第一层：**Pollinations Classic 匿名通道**（model=openai-fast），无需真实 key；
-    402 FREE_LIMIT / 503 按退避重试，最多 4 次重试。可选 `POLLINATIONS_USE_KEY=1`
-    + `POLLINATIONS_API_KEY` 切到新平台（model=openai）。
-    2026-12-15 实测匿名档后端把 openai-fast 解析成失效的 `openai/gpt-6-luna:classic`
-    并固定返回 400 BAD_REQUEST，同时匿名档限 1 次/45 秒；这类硬 400 不再重试，
-    一次失败立刻降级，避免每 4 小时白烧 5 次请求 + 30 秒退避。
-  * 第二层：**智谱免费 Flash 模型链**，默认 `glm-4.5-flash` → `glm-4-flash` →
-    `glm-4.7-flash`；仅当 ZHIPU_API_KEY 或 BIGMODEL_API_KEY 非空才调用；body 带
-    thinking:{"type":"disabled"}、stream:false。4.7 免费档持续 429，前两个 2026-12-15
-    实测可用；任一模型失败/空正文按序换下一个，全链失败才降级 Cloudflare。
-    `ZHIPU_MODELS`（逗号分隔）可整体覆盖，`ZHIPU_MODEL` 仍可只覆盖首选模型。
-  * 第三层：**Cloudflare Workers AI 免费档**（LLM_API_KEY / LLM_BASE_URL / LLM_MODEL），
-    SGT 仅在中午（`11-14`）和晚上（`20-23`）两个窗口放行（`AI_BRIEF_CF_HOURS` 默认
-    `11-14,20-23`），每个窗口当天各调用一次、一天最多两次，受窗口门闩
-    `/dev/shm/rss-hub/.cf-brief-day` 约束：先写门闩再调用，无论成败该窗口都消耗一次；
-    窗口外直接保上一期且不消耗名额。门闩为 JSON `{"date": ..., "used": [...]}`，
-    线上旧格式纯日期门闩自动迁移为「第一个窗口（中午）已用」。
-    2026-12-15 实测：白天 CF `@cf/meta/llama-3.1-8b-instruct-fp8-fast` 正常返回中文正文，
-    而 Pollinations 匿名 / 智谱白天 400/429 抖动；因免费额度受限，不放全天，
-    改为中午 / 晚上各留一次兜底机会。
-    2026-12-15 复核：智谱免费档是中兴的主力；Pollinations 匿名档已失效；
-    Gemini 官方 API 仍拒绝 Pi 的香港出口（FAILED_PRECONDITION）；OpenRouter 免费
-    模型多被上游限流；Groq 免费档（100 次/天）需自行注册 key，暂不内置。
-  * 三层全挂返回 (None, "", "")，上层保留上一期页面；
+生产约定（2026-12-06 用户拍板；2026-12-15 起模型链改为周更注册表驱动）：
+  * **模型注册表**：`ai_model_registry.py` 每周由 `model_probe.py` 从智谱官方免费
+    文档 / 模型列表、OpenRouter `:free`、Pollinations `/models` 发现候选并实测，
+    把可用模型、评分、延迟、额度提示与冷却写进 `ai-models.json`。生产每次调用
+    都读它；文件缺失 / 损坏 / 超过 10 天未更新才回退到下面这串静态默认。
+    `ZHIPU_MODELS` / `ZHIPU_MODEL` / `POLLINATIONS_MODEL` 等 env 仍可人工整链覆盖。
+  * 第一层：**Pollinations Classic 匿名通道**，无需真实 key；402 FREE_LIMIT /
+    503 按退避重试，最多 4 次。可选 `POLLINATIONS_USE_KEY=1` 切到新平台。
+    2026-12-15 实测匿名档把 `openai-fast` 解析成失效别名并固定 400，这类硬 400
+    一次失败即降级，避免每轮白等 30 秒；注册表若发现新可用模型会自动顶上。
+  * 第二层：**动态 OpenRouter 免费档**（仅注册表里有可用 `:free` 模型且有 key 才走），
+    不再写死那几个持续 429 / 空正文的旧模型；每次最多试 3 个，不碰 Cloudflare 额度。
+  * 第三层：**智谱免费 Flash 模型链**，默认 `glm-4.5-flash` → `glm-4-flash` →
+    `glm-4.7-flash`；仅当 ZHIPU_API_KEY / BIGMODEL_API_KEY 非空才调用，body 带
+    thinking:{"type":"disabled"}、stream:false。注册表实测会把 429 的模型降权/
+    冷却，把新免费模型（如 4.6 / 4.7 非 flash 档）按评分排进来；任一失败换下一个。
+  * 第四层：**Cloudflare Workers AI 免费档**，SGT 仅中午（`11-14`）、晚上（`20-23`）
+    放行，每窗口当天一次、一天最多两次，门闩 `/dev/shm/rss-hub/.cf-brief-day`；
+    先写门闩再调用，窗口外保上一期且不消耗名额。旧纯日期门闩自动迁移为中午已用。
+  * 全挂返回 (None, "", "")，上层保留上一期页面；
     `AI_BRIEF_USE_OPENROUTER=1` 是保留的实验链（OpenRouter 主→备→CF），默认关闭。
   * 不直连 Gemini、不接 Groq；页面显示 AI 返回的**中文摘要正文**，不是榜单。
 """
@@ -52,6 +47,8 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Set, Tuple
+
+import ai_model_registry as MR
 
 SGT = timezone(timedelta(hours=8))  # 页面所在时区；窗口两端都按它对齐
 
@@ -109,7 +106,7 @@ CF_DAY_GATE = "/dev/shm/rss-hub/.cf-brief-day"
 CF_HOURS_DEFAULT = "11-14,20-23"
 
 PAGE_TITLE = "AI 新闻摘要 · 近四小时 RSS 新闻"
-AI_PAGE_VERSION = "1.32.9"     # 发版时随 version.py / CHANGELOG 四件套一起改
+AI_PAGE_VERSION = "1.33.0"     # 发版时随 version.py / CHANGELOG 四件套一起改
 
 SUMMARY_SYSTEM = (
     "你是一名中文新闻编辑。只依据用户给出的 RSS 新闻条目写一份中文简报，"
@@ -140,6 +137,17 @@ def _log(msg: str) -> None:
     """与 ai_digest 同形的日志前缀，systemd journal 里能一眼认出这个单元。"""
     ts = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
     print("[ai-summary %s] %s" % (ts, msg), flush=True)
+
+
+def record_model_result(provider: str, model: str, ok: bool, *, reason: str = "",
+                        latency_ms: int = 0,
+                        quota: Optional[Dict[str, Any]] = None) -> None:
+    """把一次生产调用结果写回注册表；旁路数据永不影响主流程，异常只吞不抛。"""
+    try:
+        MR.note_result(provider, model, ok, reason=reason,
+                       latency_ms=latency_ms, quota=quota)
+    except Exception as exc:
+        _log("模型注册表写入跳过（%s）" % exc)
 
 
 def parse_pubdate(date_raw: str) -> Optional[datetime]:
@@ -250,6 +258,57 @@ def clean_summary(text: Any) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
+def _chat_body(model: str, system: str, prompt: str, max_tokens: int,
+               temperature: Optional[float], extra_body: Optional[Dict[str, Any]],
+               include_system: bool) -> Dict[str, Any]:
+    """构造聊天请求体；智谱 thinking / stream 由 extra_body 透传，不加 response_format。"""
+    messages = []
+    if include_system:
+        messages.append({"role": "system", "content": system})
+    messages.append({"role": "user", "content": prompt})
+    body: Dict[str, Any] = {"model": model, "messages": messages,
+                            "max_tokens": max_tokens}
+    if temperature is not None:
+        body["temperature"] = temperature
+    if extra_body:
+        body.update(extra_body)
+    return body
+
+
+def call_text_openai_detailed(
+        base_url: str, api_key: str, model: str, system: str, prompt: str,
+        max_tokens: int = _SUMMARY_MAX_TOKENS, *,
+        temperature: Optional[float] = None,
+        extra_body: Optional[Dict[str, Any]] = None,
+        include_system: bool = True, timeout: int = 60,
+        path: str = "/chat/completions") -> Tuple[str, Dict[str, Any]]:
+    """同 call_text_openai，但空正文不抛错，返回 (content, meta) 供周探测记录证据。
+
+    meta 含 HTTP 响应头、finish_reason 与 usage；探测脚本据此读剩余额度与
+    是否因 length 截断。生产调用仍走 call_text_openai，行为契约保持不变。
+    """
+    url = base_url.rstrip("/") + path
+    body = _chat_body(model, system, prompt, max_tokens, temperature,
+                      extra_body, include_system)
+    req = urllib.request.Request(
+        url, data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json",
+                 "Authorization": "Bearer %s" % api_key,
+                 "HTTP-Referer": OPENROUTER_REFERER,
+                 "X-Title": OPENROUTER_TITLE})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+        try:
+            headers = dict(getattr(resp, "headers", {}).items())
+        except (AttributeError, TypeError, ValueError):
+            headers = {}
+    choice = data["choices"][0]
+    raw = choice.get("message", {}).get("content", "")
+    meta = {"headers": headers, "finish_reason": choice.get("finish_reason", ""),
+            "usage": data.get("usage")}
+    return (raw if isinstance(raw, str) else ""), meta
+
+
 def call_text_openai(base_url: str, api_key: str, model: str, system: str,
                      prompt: str, max_tokens: int = _SUMMARY_MAX_TOKENS,
                      *, temperature: Optional[float] = None,
@@ -273,34 +332,11 @@ def call_text_openai(base_url: str, api_key: str, model: str, system: str,
     - path 供 Classic 匿名通道使用（它的 /openai 本身就是完整端点，不再拼子路径）。
     前六个位置参数是雷达 P1 的复用契约，增减必须先同步软件架构师。
     """
-    url = base_url.rstrip("/") + path
-    messages = []
-    if include_system:
-        messages.append({"role": "system", "content": system})
-    messages.append({"role": "user", "content": prompt})
-    body = {
-        "model": model,
-        "messages": messages,
-        "max_tokens": max_tokens,
-    }
-    if temperature is not None:
-        body["temperature"] = temperature
-    if extra_body:
-        body.update(extra_body)
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(body).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": "Bearer %s" % api_key,
-            "HTTP-Referer": OPENROUTER_REFERER,
-            "X-Title": OPENROUTER_TITLE,
-        },
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    text = data["choices"][0]["message"]["content"]
-    if not isinstance(text, str) or not text.strip():
+    text, _ = call_text_openai_detailed(
+        base_url, api_key, model, system, prompt, max_tokens,
+        temperature=temperature, extra_body=extra_body,
+        include_system=include_system, timeout=timeout, path=path)
+    if not text.strip():
         # finish_reason=length / reasoning 吃光 max_tokens 时 content 可能是 None 或 ""
         raise ValueError("模型返回的 content 为空或不是文本")
     return text
@@ -386,7 +422,7 @@ def _pollinations_wait(exc: Exception, attempt: int) -> float:
 
 
 def _pollinations_target() -> Tuple[str, str, str, str, str]:
-    """返回 (base_url, key, model, path, 标签)；默认匿名，新平台需双开关。"""
+    """返回 (base_url, key, model, path, 标签)；默认匿名，模型可由注册表热替换。"""
     use_key = os.environ.get("POLLINATIONS_USE_KEY", "0").strip() == "1"
     key = os.environ.get("POLLINATIONS_API_KEY", "").strip()
     if use_key and key:
@@ -394,8 +430,12 @@ def _pollinations_target() -> Tuple[str, str, str, str, str]:
                 POLLINATIONS_KEY_PATH, "Pollinations 新平台（按量计费）")
     if use_key and not key:
         _log("摘要通道：POLLINATIONS_USE_KEY=1 但缺 key，退回匿名通道")
+    chosen = os.environ.get("POLLINATIONS_MODEL", "").strip()
+    if not chosen:
+        chosen = (MR.ordered_models("pollinations", [POLLINATIONS_MODEL]) or
+                  [POLLINATIONS_MODEL])[0]
     return (POLLINATIONS_ENDPOINT, POLLINATIONS_PLACEHOLDER_KEY,
-            POLLINATIONS_MODEL, "", "Pollinations Classic 匿名")
+            chosen, "", "Pollinations Classic 匿名")
 
 
 def _call_pollinations(prompt: str) -> Optional[Tuple[str, str, str]]:
@@ -413,16 +453,19 @@ def _call_pollinations(prompt: str) -> Optional[Tuple[str, str, str]]:
             text = clean_summary(raw)
             if text:
                 _log("摘要通道：%s（模型 %s，第 %d 次尝试）" % (label, model, attempt))
+                record_model_result("pollinations", model, True)
                 return text, model, "Pollinations"
             raise ValueError("模型返回的 content 为空或不是文本")
         except Exception as exc:
             if not _pollinations_retryable(exc):
                 _log("摘要通道：%s 返回不可重试错误（%s），直接降级下一层"
                      % (label, exc))
+                record_model_result("pollinations", model, False, reason=str(exc))
                 return None
             if attempt >= attempts:
                 _log("摘要通道：%s 共 %d 次尝试全部失败（%s），降级下一层"
                      % (label, attempts, exc))
+                record_model_result("pollinations", model, False, reason=str(exc))
                 return None
             wait = _pollinations_wait(exc, attempt)
             _log("摘要通道：%s 第 %d 次失败（%s），%.1fs 后重试"
@@ -432,18 +475,22 @@ def _call_pollinations(prompt: str) -> Optional[Tuple[str, str, str]]:
 
 
 def _zhipu_models() -> List[str]:
-    """智谱免费模型顺序：ZHIPU_MODELS 整体覆盖，否则 ZHIPU_MODEL 打头再去重补齐。
+    """智谱模型顺序：env 显式覆盖优先，否则读周更注册表，最后才用静态默认。
 
-    首选模型可由 `ZHIPU_MODEL` 单独覆盖（历史接口），但默认仍保留 4-flash /
-    4.7-flash 两级兜底；`ZHIPU_MODELS` 是 2026-12-15 新增的整链开关。
+    `ZHIPU_MODELS` 整体覆盖、`ZHIPU_MODEL` 只改首选，二者是人工应急旋钮；
+    都没设置时由注册表按实测评分/冷却排序，新免费模型无需改代码即可上线。
     """
     raw = os.environ.get("ZHIPU_MODELS", "").strip()
     if raw:
         models = [m.strip() for m in raw.split(",") if m.strip()]
     else:
-        primary = os.environ.get("ZHIPU_MODEL", "").strip() or ZHIPU_MODEL
-        models = [primary] + [m for m in (ZHIPU_MODEL,) + ZHIPU_FALLBACK_MODELS
-                              if m != primary]
+        primary = os.environ.get("ZHIPU_MODEL", "").strip()
+        if primary:
+            models = [primary] + [m for m in (ZHIPU_MODEL,) + ZHIPU_FALLBACK_MODELS
+                                  if m != primary]
+        else:
+            fallback = [ZHIPU_MODEL] + list(ZHIPU_FALLBACK_MODELS)
+            return MR.ordered_models("zhipu", fallback)
     out: List[str] = []
     for model in models:
         if model not in out:
@@ -460,20 +507,52 @@ def _call_zhipu(prompt: str) -> Optional[Tuple[str, str, str]]:
         return None
     extra = {"thinking": {"type": "disabled"}, "stream": False}
     for model in _zhipu_models():
+        started = time.monotonic()
         try:
             raw = call_text_openai(ZHIPU_ENDPOINT, key, model, SUMMARY_SYSTEM,
                                    prompt, max_tokens=_ZHIPU_MAX_TOKENS,
                                    temperature=_ZHIPU_TEMPERATURE,
                                    extra_body=extra)
             text = clean_summary(raw)
+            latency = int((time.monotonic() - started) * 1000)
             if text:
                 _log("摘要通道：智谱免费 GLM（模型 %s）" % model)
+                record_model_result("zhipu", model, True, latency_ms=latency)
                 return text, model, "Zhipu"
             _log("摘要通道：智谱 %s 返回空正文，换下一个免费模型" % model)
+            record_model_result("zhipu", model, False, reason="空正文",
+                                latency_ms=latency)
         except Exception as exc:
+            latency = int((time.monotonic() - started) * 1000)
             _log("摘要通道：智谱 %s 调用失败（%s），换下一个免费模型"
                  % (model, exc))
+            record_model_result("zhipu", model, False, reason=str(exc),
+                                latency_ms=latency)
     _log("摘要通道：智谱免费模型链全部失败，降级 Cloudflare")
+    return None
+
+
+def _call_openrouter(prompt: str) -> Optional[Tuple[str, str, str]]:
+    """生产默认链里的动态免费层：注册表有可用 :free 模型才试，最多三个。"""
+    key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    models = MR.ordered_models("openrouter", [])
+    if not key or not models:
+        return None
+    for model in models[:3]:
+        try:
+            raw = call_text_openai(OPENROUTER_ENDPOINT, key, model,
+                                   SUMMARY_SYSTEM, prompt,
+                                   max_tokens=_SUMMARY_MAX_TOKENS, timeout=45)
+            text = clean_summary(raw)
+            if text:
+                _log("摘要通道：OpenRouter 免费档（模型 %s）" % model)
+                record_model_result("openrouter", model, True)
+                return text, model, "OpenRouter"
+            _log("摘要通道：OpenRouter %s 返回空正文，换下一个" % model)
+            record_model_result("openrouter", model, False, reason="空正文")
+        except Exception as exc:
+            _log("摘要通道：OpenRouter %s 失败（%s），换下一个" % (model, exc))
+            record_model_result("openrouter", model, False, reason=str(exc))
     return None
 
 
@@ -700,9 +779,9 @@ def generate_summary(prompt: str, retries: int = 2, delay: int = 2,
                      ) -> Tuple[Optional[str], str, str]:
     """取摘要，返回 (正文, 模型名, 通道名)；失败返回 (None, "", "")。
 
-    生产默认三层链：Pollinations（匿名或可选 key 平台，硬 400 不重试）→ 智谱免费
-    Flash 模型链（有 key 才走，4.5 → 4-flash → 4.7）→ Cloudflare（中午/晚上双窗口
-    各一次，一天最多两次）→ 全挂由上层保上一期。
+    生产默认链：Pollinations（匿名或可选 key 平台，硬 400 不重试）→ 动态 OpenRouter
+    免费档（注册表有可用模型且有 key 才走）→ 智谱免费链（注册表排序，静态兜底
+    4.5 → 4-flash → 4.7）→ Cloudflare（中午/晚上双窗口各一次）→ 全挂保上一期。
     `AI_BRIEF_USE_OPENROUTER=1` 时改走保留的 OpenRouter 实验链，默认关闭。
     `openrouter_model` 仅实验链使用；前四个位置参数与老调用一致。
     """
@@ -711,6 +790,9 @@ def generate_summary(prompt: str, retries: int = 2, delay: int = 2,
                                                  openrouter_model)
 
     result = _call_pollinations(prompt)
+    if result:
+        return result
+    result = _call_openrouter(prompt)
     if result:
         return result
     result = _call_zhipu(prompt)

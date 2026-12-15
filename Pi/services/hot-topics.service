@@ -10,6 +10,8 @@ Type=oneshot
 User=user
 Environment=PYTHONUNBUFFERED=1
 Environment=TZ=Asia/Shanghai
+# 只读每周探测出的模型注册表；生产链按实测评分排序，缺文件则回退默认链。
+Environment=AI_MODEL_REGISTRY=/var/lib/rss-hub-models/ai-models.json
 Environment=FEED_XML=/dev/shm/rss-hub/feed.xml
 Environment=AI_ACCUM_PATH=/dev/shm/rss-hub/ai-accum.json
 Environment=AI_RADAR_OUT=/dev/shm/rss-hub/ai-radar.json

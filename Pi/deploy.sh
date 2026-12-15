@@ -3,8 +3,8 @@
 #
 # 上传什么：
 #   serve.py / rotate_screen.py / journal_snapshot.py / ai_digest.py /
-#   ai_summary.py / ai_brief.py / accum_update.py /
-#   hot_topics.py / hot_core.py / hot_ai.py / hot_render.py /
+#   ai_summary.py / ai_brief.py / ai_model_registry.py / model_probe.py /
+#   accum_update.py / hot_topics.py / hot_core.py / hot_ai.py / hot_render.py /
 #   m_store.py / m_filter.py / m_mail.py / m_backup.py / m_landing.py
 #                                                          → ${PI_USER}/pi-pipeline/
 #   build_feed.py / render.py / rotate.py / version.py / feeds_sync.py /
@@ -74,6 +74,7 @@ rss-rotate.service rss-rotate.timer moreaix-site.service \
 journal-snapshot.service journal-snapshot.timer \
 ai-digest.service ai-digest.timer \
 ai-brief.service ai-brief.timer \
+ai-model-refresh.service ai-model-refresh.timer \
 hot-topics.service hot-topics.timer \
 hot-freshness.service hot-freshness.timer \
 m-landing.service m-landing-backup.service m-landing-backup.timer"
@@ -83,7 +84,8 @@ m-landing.service m-landing-backup.service m-landing-backup.timer"
 # m-landing-backup.service 同理不带 [Install]。
 ENABLE_UNITS="rss-build.timer rss-rotate.timer \
 moreaix-site.service journal-snapshot.timer ai-digest.timer ai-brief.timer \
-hot-topics.timer hot-freshness.timer m-landing.service m-landing-backup.timer"
+ai-model-refresh.timer hot-topics.timer hot-freshness.timer \
+m-landing.service m-landing-backup.timer"
 
 echo "==> 目标 ${PI_USER}@${PI_HOST}"
 # ${SITE_DIR} 一定要一起建：moreaix-site.service 的 WorkingDirectory 与
@@ -105,7 +107,7 @@ echo "==> 上传脚本"
 # hot_ai.py / hot_render.py 一起上传，漏传会让对应 service 启动即 ModuleNotFoundError。
 # Kindle 那两个渲染器虽然也落在同一个远程目录，但归 kindle/deploy.sh 传 ——
 # 两套 pipeline 各管一半，不会互相覆盖。
-for f in serve.py rotate_screen.py journal_snapshot.py ai_digest.py ai_summary.py ai_brief.py accum_update.py hot_topics.py hot_core.py hot_ai.py hot_render.py hot_freshness.py m_store.py m_filter.py m_mail.py m_backup.py m_landing.py; do
+for f in serve.py rotate_screen.py journal_snapshot.py ai_digest.py ai_summary.py ai_brief.py ai_model_registry.py model_probe.py accum_update.py hot_topics.py hot_core.py hot_ai.py hot_render.py hot_freshness.py m_store.py m_filter.py m_mail.py m_backup.py m_landing.py; do
     "${SCP[@]}" "${HERE}/${f}" "${PI_USER}@${PI_HOST}:${REMOTE_DIR}/${f}"
 done
 
@@ -149,7 +151,7 @@ echo "==> 启用并重启"
 echo "==> 状态"
 "${SSH[@]}" "systemctl is-active moreaix-site.service \
 rss-build.timer rss-rotate.timer journal-snapshot.timer ai-digest.timer ai-brief.timer \
-hot-topics.timer m-landing.service m-landing-backup.timer || true"
+ai-model-refresh.timer hot-topics.timer m-landing.service m-landing-backup.timer || true"
 
 echo "==> 本机自检（docs/ 里还没 feed.xml 时 404 属正常）"
 "${SSH[@]}" 'curl -s -o /dev/null -w "127.0.0.1:8081/rss/feed.xml -> %{http_code}\n" \

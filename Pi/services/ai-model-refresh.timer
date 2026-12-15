@@ -1,0 +1,13 @@
+[Unit]
+Description=Refresh free AI model registry every Sunday at 03:20 SGT
+
+[Timer]
+# 每周日 03:20 SGT 跑一次：错开 03:00 的 rss-build / 04:00 的 ai-brief，
+# 探测结果赶得上白天 08:00 的简报。Persistent=false：停机期间不补跑，
+# 免得开机瞬间连着探测几十个模型烧掉免费额度。
+OnCalendar=Sun *-*-* 03:20:00
+AccuracySec=10min
+Persistent=false
+
+[Install]
+WantedBy=timers.target

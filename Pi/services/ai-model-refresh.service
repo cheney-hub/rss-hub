@@ -1,0 +1,42 @@
+[Unit]
+Description=Weekly free AI model discovery and registry refresh
+# 唯一的注册表写者：抓公开模型列表 + 用小 prompt 实测，写 /var/lib/rss-hub-models。
+# 不碰 Cloudflare 双窗口门闩、不写任何页面产物；失败也不影响生产链（自动回退静态默认）。
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=user
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=TZ=Asia/Shanghai
+# 注册表放持久盘，StateDirectory 提供写权限；生产服务只读同一路径。
+Environment=AI_MODEL_REGISTRY=/var/lib/rss-hub-models/ai-models.json
+StateDirectory=rss-hub-models
+StateDirectoryMode=0700
+# zhipu / openrouter / pollinations 三个 env 都是可选，缺 key 时对应通道跳过。
+EnvironmentFile=-/home/user/site/zhipu.env
+EnvironmentFile=-/home/user/site/openrouter.env
+EnvironmentFile=-/home/user/site/pollinations.env
+ExecStart=/usr/bin/python3 /home/user/pi-pipeline/model_probe.py
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=full
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
