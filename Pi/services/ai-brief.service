@@ -35,6 +35,9 @@ EnvironmentFile=-/home/user/site/openrouter.env
 EnvironmentFile=-/home/user/site/llm.env
 # 保证输出目录存在（moreaix-site 也会建，这里幂等兜底；/dev/shm 重启即空）。
 ExecStartPre=/usr/bin/install -d -m 700 /dev/shm/rss-hub
+# 降级链最坏路径（Pollinations 重试 + 智谱链 + CF）会超过 systemd 默认 90s；给足上限，
+# 否则兜底还没走到就被 SIGTERM，恰好在最需要备用通道时保上一期。
+TimeoutStartSec=300
 ExecStart=/usr/bin/python3 /home/user/pi-pipeline/ai_brief.py
 # 沙箱项照抄 ai-digest.service：需要出网调 LLM，放行进 AF_INET/AF_INET6。
 NoNewPrivileges=yes

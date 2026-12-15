@@ -1,6 +1,6 @@
 # 运维手册
 
-当前版本 **v1.33.0**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
+当前版本 **v1.33.1**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
 
 ## 日常操作
 
@@ -97,7 +97,7 @@ python3 tools/gen_minute_workflow.py 13
 | `ZHIPU_MODELS` | 空（用代码默认链） | **只有树莓派 / v1.33.0 新增**：逗号分隔的智谱免费模型链，整体覆盖默认值 `glm-4.5-flash,glm-4-flash,glm-4.7-flash`；空项/重复去掉，顺序即降级顺序。简报与热点雷达共用这条链 |
 | `ZHIPU_MODEL` | `glm-4.5-flash` | **只有树莓派**：智谱**首选**模型（旧接口保留）；只覆盖链首，后面仍自动接 `glm-4-flash` / `glm-4.7-flash`。若设了 `ZHIPU_MODELS`，本变量被整链覆盖 |
 | `AI_BRIEF_CF_HOURS` | `11-14,20-23` | **只有树莓派 / 三层链第三层 Cloudflare 的放行窗口（SGT 小时，含端点，逗号分隔）**：默认中午 `11-14`、晚上 `20-23` 各一次、**一天最多两次**；同一窗口当天不重复调用，窗口外跳过 CF、保上一期且不消耗额度。额度靠 `AI_BRIEF_CF_GATE` 的 JSON 门闩控制（先写门闩再调用，无论成败该窗口都消耗一次）。2026-12-15 白天实测 CF `@cf/meta/llama-3.1-8b-instruct-fp8-fast` HTTP 200、正常中文正文，而 Pollinations / 智谱白天 400/429，故两个窗口都留 CF 兜底；因免费额度有限不采用全天档，把两次机会固定分配到白天 / 夜晚高峰 |
-| `AI_BRIEF_CF_GATE` | `/dev/shm/rss-hub/.cf-brief-day` | **只有树莓派 / CF 窗口门闩文件**：新格式 JSON `{"date":"YYYY-MM-DD","used":["11-14",...]}`，`date` 为 SGT 当天；当前窗口 key 已在 `used` 就跳过 CF。旧格式纯日期（如线上已写 `2026-12-15`）自动迁移为「第一个窗口（中午）已用、晚上仍可用一次」，过期日期视为未用；真正写回发生在下一次 `_cf_mark_window`。**先原子写门闩再调用**，无论成败该窗口都消耗一次（写失败只记日志、不阻塞）。tmpfs 路径，重启即空＝重启后当天窗口重新可用；可覆盖为其它路径 |
+| `AI_BRIEF_CF_GATE` | `/dev/shm/rss-hub/.cf-brief-day` | **只有树莓派 / CF 窗口门闩文件**：新格式 JSON `{"date":"YYYY-MM-DD","used":["11-14",...]}`，`date` 为 SGT 当天；当前窗口 key 已在 `used` 就跳过 CF。旧格式纯日期（如线上已写 `2026-12-15`）自动迁移为「第一个窗口（中午）已用、晚上仍可用一次」，过期日期视为未用；真正写回发生在下一次 `_cf_mark_window`。**先在独立 `.lock` 文件上 `fcntl.flock`，原子「检查 + 占用」后再调用**（v1.33.1；网络请求不持锁），无论成败该窗口都消耗一次（写失败只记日志、不阻塞）。tmpfs 路径，重启即空＝重启后当天窗口重新可用；可覆盖为其它路径 |
 | `AI_BRIEF_USE_OPENROUTER` | `0` | **只有树莓派 / 新增 AI 摘要页的实验开关**：`0`（默认）= 生产走 Pollinations → **动态 OpenRouter 免费层（注册表有可用 `:free` 模型且有 key 才走）** → 智谱周更链 → Cloudflare（中午/晚上双窗口各一次）；`1` = 改用旧的 OpenRouter 主→备模型实验链，全挂再退 Cloudflare（同受窗口门闩约束）。旧实验链真机实测 reasoning 膨胀 / 日额度 429，**不建议开启**；动态层只从每周实测通过的模型里取前三个 |
 | `OPENROUTER_API_KEY` | 空（由 `openrouter.env` 注入） | **只有树莓派 / AI 摘要页的实验链（默认不读）**：OpenRouter Free Tier（OpenAI 兼容端点 `https://openrouter.ai/api/v1`）的 key，写在 `/home/user/site/openrouter.env`（权限 600，不进仓库）。默认生产链里的**动态 OpenRouter 免费层**与旧实验链都会读取；缺 key 时动态层整层跳过。有 key 时每周探测脚本也会用它列 `:free` 候选并实测；缺 key / 报错 / 限流 / 空返回按模型换下一个，全挂退 Cloudflare |
 | `OPENROUTER_MODEL` | `recursive/flint-v1.1:free` | **只有树莓派 / 实验链（默认不生效）**：OpenRouter 主模型。原定 Gemma 4 26B/31B 在免费档持续 429（Google AI Studio 上游限流），2026-12-06 Pi 实测换成 flint 可正常返回中文摘要；改模型只改这里，不用改代码 |
@@ -113,6 +113,7 @@ python3 tools/gen_minute_workflow.py 13
 | `AI_ACCUM_CAP` | `0` | **只有树莓派**：当日滚动池的**存储**上限。`0` = 不限（默认）：tmpfs 廉价，且池子按本地零点重置、一天去重头条总量有限，内存可忽略；设正整数即变回硬上限（超出丢最旧，安全旋钮不丢）。旧 AI 重点页送选量由 `AI_PROMPT_TOKEN_BUDGET` 决定，新增 AI 摘要页固定上限 100 条（`ai_summary.MAX_SUMMARY_ITEMS`），调大存储不会顶爆上下文 |
 | `FEED_XML` | `/dev/shm/rss-hub/feed.xml` | **只有树莓派 / 热点榜**：完整版 feed 路径，每 5 分钟（白天）/ 每小时（夜间）重建，窗口取其中最新 120 条；文件缺失或 XML 坏掉按空处理，不崩 |
 | `AI_RADAR_OUT` | `/dev/shm/rss-hub/ai-radar.json` | **只有树莓派 / 热点榜**：数据产物（tmpfs），由 `moreaix-site` 的 `/rss` 别名暴露；静态页 `hot-topics.html` 以 `no-store` + 时间戳查询串读取，不走强缓存 |
+| `ai-radar-trend.json` | 与 `AI_RADAR_OUT` 同目录（代码派生，无 env） | **v1.33.1 热点趋势**：每次榜单产出后追加一档轻量快照，最多 4 档（每小时一档，约 4 小时），只存事件名/报道数/来源数/热度/窗口标签。**tmpfs 易失，不写 SD、不调 AI**；服务重启后清空并重新累计，页面明确说明，不保存长期历史 |
 | `AI_RADAR_WINDOW_HOURS` | `24` | **热点榜**：时间窗小时数。未来时间与不可解析日期按 `ai_summary.filter_recent_items` 统一丢弃；窗口文案由 `ai_summary.window_label` 生成 |
 | `AI_RADAR_INPUT_CAP` | `1500` | **热点榜**：聚类前对 24h 窗内条目按时间倒序只取最新 N 条（默认 1500）。`group_same_story` 量级仍是 O(n²)（CPU ≈ 15.24e-6 × n²），2026-12-09 实测不截断时深夜累积到 4448 条触发 300s 超时；截断到 1500 约 34s（目标 34–50s），且事件数全天稳定 35–39 组、深夜新稿排最前不会被截。**这是计算层上限，与存储层 `AI_ACCUM_CAP=0` 无关**：reader 的「全天缓存」读完整 `ai-accum.json`，一条不丢 |
 | `AI_RADAR_TOP_N` | `20` | **热点榜**：`all_topics` 最多几条；`top_topics` 固定取前 3。服务端排好序，页面不重排 |
@@ -414,7 +415,7 @@ SD 卡仍有极低频的非 journald 写入：`btmp` / `wtmp`（登录记录，�
 
 **每周模型刷新（v1.33.0）**：`ai-model-refresh.timer` 每周日 03:20 SGT 触发 `model_probe.py`；它从智谱官方免费文档 `/models/free/` 链接、`/api/paas/v4/models`、OpenRouter `:free` 与 Pollinations `/models` 发现候选，用小 prompt（`max_tokens=24`，20 秒超时）实测，记录 HTTP 码、延迟、`finish_reason` 与响应头剩余额度，原子写 `/var/lib/rss-hub-models/ai-models.json`。429 冷却两小时、硬 400 当周禁用、空正文不进 active；生产调用也回写成功/失败，简报与热点榜共享状态。注册表缺失/损坏/超 10 天时回退静态默认，行为与 1.32.9 完全一致。巡检也在代码内：同一服务紧接着跑 `model_probe.py --check`（`ExecStartPost`），核对注册表新鲜度、`ai-brief`/`hot-topics`/`m-landing` 三个服务的 `AI_MODEL_REGISTRY` 指向、`ai-brief.html` 版本、`ai-radar.json` 模式与 CF 门闩是否存在，结论写到 `/var/lib/rss-hub-models/weekly-check.json`；不依赖 WorkBuddy 外部自动化，不写生产数据。
 
-**CF 兜底的「中午/晚上双窗口」口径（2026-12-15 更新）**：`AI_BRIEF_CF_HOURS` 默认 `11-14,20-23`（SGT 小时，含端点），**中午 11–14 与晚上 20–23 两个窗口各一次、一天最多两次**；两窗口内前两层全挂都放行 CF 出简报，同一窗口当天不重复调用，窗口外跳过且不消耗额度。额度控制靠窗口门闩 `AI_BRIEF_CF_GATE`（默认 `/dev/shm/rss-hub/.cf-brief-day`）：先原子写 JSON 门闩再调用，无论成败该窗口都消耗一次、不在同一窗口重试。门闩格式 `{"date":"YYYY-MM-DD","used":["11-14",...]}`；线上 2026-12-15 16:29 已写过的旧纯日期门闩自动迁移为「中午已用、晚上仍可用一次」，今天合计最多两次。2026-12-15 白天 08:00 / 12:00 生产三层链全挂（Pollinations 400 抖动、智谱 400/429），而 CF `@cf/meta/llama-3.1-8b-instruct-fp8-fast` 实测 HTTP 200、正常中文正文，所以两个窗口都保留 CF 兜底；因免费额度有限不采用全天档，把两次机会固定分配到白天 / 夜晚高峰，其余时段保上一期。
+**CF 兜底的「中午/晚上双窗口」口径（2026-12-15 更新）**：`AI_BRIEF_CF_HOURS` 默认 `11-14,20-23`（SGT 小时，含端点），**中午 11–14 与晚上 20–23 两个窗口各一次、一天最多两次**；两窗口内前两层全挂都放行 CF 出简报，同一窗口当天不重复调用，窗口外跳过且不消耗额度。额度控制靠窗口门闩 `AI_BRIEF_CF_GATE`（默认 `/dev/shm/rss-hub/.cf-brief-day`）：v1.33.1 起「检查 + 占用」在独立 `.lock` 文件的 `fcntl.flock` 临界区内完成，先占门闩再调用，无论成败该窗口都消耗一次、不在同一窗口重试；网络调用不持锁。门闩格式 `{"date":"YYYY-MM-DD","used":["11-14",...]}`；线上 2026-12-15 16:29 已写过的旧纯日期门闩自动迁移为「中午已用、晚上仍可用一次」，今天合计最多两次。2026-12-15 白天 08:00 / 12:00 生产三层链全挂（Pollinations 400 抖动、智谱 400/429），而 CF `@cf/meta/llama-3.1-8b-instruct-fp8-fast` 实测 HTTP 200、正常中文正文，所以两个窗口都保留 CF 兜底；因免费额度有限不采用全天档，把两次机会固定分配到白天 / 夜晚高峰，其余时段保上一期。
 
 **资源清单**（免费不等于无限，上游可随时改名单或限流）：
 
@@ -573,8 +574,11 @@ SEO 文件各管各的主机：英文页的 canonical / og:url / JSON-LD 指向 
 
 服务与数据：`m-landing.service`（常驻 8082）、`m-landing-backup.service/.timer`（每日 00:10
 快照 + 邮件重试）。意见主存 `/dev/shm/rss-hub/m-landing/`（tmpfs），SD 副本
-`/var/lib/m-landing/` 由 `StateDirectory=m-landing` 建（0700）。**突发断电最多丢最近 24 小时
-意见**，这是低写盘策略的明确代价；不要把快照改成每次提交都写。
+`/var/lib/m-landing/` 由 `StateDirectory=m-landing` 建（0700）。快照同时保存
+`ideas.jsonl`（已上墙）、`pending.jsonl`（待处理/待回执）与 `mail_retry.jsonl`；
+服务启动时**仅在 tmpfs 文件缺失或为空时**回灌，绝不用旧快照覆盖当日新增
+（v1.33.1 修复：此前每次重启/部署都会覆盖）。**突发断电最多丢最近 24 小时意见**，
+pending 的回执仍依赖仓库外每小时转发任务，这是低写盘策略的明确代价；不要把快照改成每次提交都写。
 
 过滤语义与「上墙 / 发信」是两件事，别混为一谈：
 

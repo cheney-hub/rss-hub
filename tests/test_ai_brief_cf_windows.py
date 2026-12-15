@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from datetime import datetime
 from unittest import mock
@@ -158,6 +159,34 @@ class TestCFWindowGate(unittest.TestCase):
         self.assertIsNone(third)
         self.assertEqual(fake.call_count, 2)
         self.assertEqual(_read_gate(gate)["used"], [_NOON, _EVENING])
+
+    def test_claim_window_is_atomic_under_threads(self):
+        if AS.fcntl is None:
+            self.skipTest("flock unavailable on this platform")
+        gate = _gate_path()
+        results = []
+
+        def worker():
+            with mock.patch.dict(os.environ, _env(gate), clear=True), \
+                    mock.patch.object(AS, "datetime", _fixed_datetime(12)):
+                results.append(AS._cf_claim_window(_NOON))
+
+        threads = [threading.Thread(target=worker) for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(5)
+        self.assertEqual(len(results), 4)
+        self.assertEqual(sum(1 for ok in results if ok), 1)
+        self.assertEqual(_read_gate(gate)["used"], [_NOON])
+
+    def test_claim_gives_up_when_gate_cannot_be_written(self):
+        gate = _gate_path()
+        with mock.patch.dict(os.environ, _env(gate), clear=True), \
+                mock.patch.object(AS, "datetime", _fixed_datetime(12)), \
+                mock.patch.object(AS, "_cf_write_gate", return_value=False):
+            self.assertFalse(AS._cf_claim_window(_NOON))
+        self.assertFalse(os.path.exists(gate))
 
     def test_legacy_gate_today_keeps_evening_available(self):
         gate = _gate_path()

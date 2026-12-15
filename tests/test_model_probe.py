@@ -209,6 +209,15 @@ class TestCodeHealthCheck(unittest.TestCase):
         self.assertTrue(result["report_written"])
         self.assertTrue(os.path.exists(self.report))
 
+    def test_check_health_flags_non_dict_radar_without_crash(self):
+        with open(os.path.join(self.tmp, "radar.json"), "w", encoding="utf-8") as h:
+            json.dump([], h)
+        patches = self._patch_paths()
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+            result = MP.check_health()
+        self.assertFalse(result["ok"])
+        self.assertTrue(any("ai-radar.json" in issue for issue in result["issues"]))
+
     def test_check_health_flags_service_not_reading_registry(self):
         path = os.path.join(self.tmp, "m-landing.service")
         with open(path, "w", encoding="utf-8") as handle:

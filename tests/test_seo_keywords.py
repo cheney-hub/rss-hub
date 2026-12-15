@@ -97,10 +97,12 @@ class TestStaticPages(unittest.TestCase):
         guide = _index_guide()
         self.assertIn("网页浏览指引", guide)
         self.assertEqual(len(re.findall(r"<li>", guide)), 4)
-        for target in ("./reader.html", "./ai-brief.html", "./ai-digest.html",
+        for target in ("./reader.html", "./ai-brief.html",
                        "./hot-topics.html", "./board.html", "./screen.html",
                        "./subscribe.html"):
             self.assertIn('href="%s"' % target, guide, target)
+        # AI 目光统一到近 4 小时简报，旧 ai-digest 不再占用指引位（1.33.1）
+        self.assertNotIn("ai-digest.html", guide)
         self.assertIn('href="%s"' % KINDLE_URL, guide)
         # 链接加粗 + 强调色突出，但沿用既有 token 与下划线，不引入新样式（1.32.3）
         style = re.search(r"<style>(.*?)</style>", _read("index.html"), re.S)
@@ -209,8 +211,9 @@ class TestStaticPages(unittest.TestCase):
 class TestTemplatesAndAnchors(unittest.TestCase):
     def test_ai_templates_keep_placeholder_slots(self):
         """改文案不能动 %s/%d 顺序；%% 必须保持为字面百分号。"""
+        # 新增 body 上的 data-gen-ts / data-gen-label 两个槽，供过期横幅判断
         self.assertEqual(_slots(AS._SUMMARY_HTML_TEMPLATE),
-                         "sdsssssdsssss")
+                         "sdsssdsssdsssss")
         self.assertEqual(_slots(AD._HTML_TEMPLATE),
                          "sdssssdsss")
 

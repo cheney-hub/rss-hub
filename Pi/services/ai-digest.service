@@ -25,6 +25,8 @@ EnvironmentFile=-/home/user/site/gemini.env
 EnvironmentFile=-/home/user/site/llm.env
 # 保证输出目录存在（moreaix-site 也会建，这里幂等兜底；/dev/shm 重启即空）。
 ExecStartPre=/usr/bin/install -d -m 700 /dev/shm/rss-hub
+# 同样会走 LLM 调用链，避免默认 90s 把重试/降级打断。
+TimeoutStartSec=300
 ExecStart=/usr/bin/python3 /home/user/pi-pipeline/ai_digest.py
 # 与 journal-snapshot 同级的最小沙箱：需要出网调 LLM，所以放行进 AF_INET/AF_INET6。
 NoNewPrivileges=yes

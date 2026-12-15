@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Maintenance entry points for the m-landing service.
 
---snapshot copies tmpfs approved ideas plus the mail retry queue to SD.
+--snapshot copies tmpfs approved ideas, pending ideas and mail retries to SD.
 --retry-mail processes due Gmail notifications from the tmpfs retry queue.
 --outbox prints approved ideas still awaiting mail, for the external relay.
 --received prints every pending post still awaiting its one receipt mail.

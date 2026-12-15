@@ -4,8 +4,11 @@
 
 数据流：feed.xml + 当日滚动池 → link 去重 → 24h 窗口 → 同稿聚类 →
 n-gram 预筛 → AI 判同事件并命名 → 本地热度排序 → /dev/shm/rss-hub/ai-radar.json。
-AI 两路全挂则退回关键词统计，mode 写实际执行模式，绝不白屏。
+另写 ai-radar-trend.json 保存最近 4 档轻量快照（tmpfs，重启即清空，不写 SD），
+供热点页计算升温/回落；AI 两路全挂则退回关键词统计，mode 写实际执行模式，绝不白屏。
 """
+import hashlib
+import json
 import os
 import sys
 import tempfile
@@ -37,6 +40,46 @@ def atomic_write(path: str, text: str) -> None:
         except OSError:
             pass
         raise
+
+
+TREND_SLOTS = 4  # 最近 4 档（每小时一档 ≈ 4 小时）；tmpfs，重启即清空
+
+
+def _trend_path(out: str) -> str:
+    """趋势文件与榜单同目录，随 /dev/shm 一起消失，不写 SD。"""
+    return os.path.join(os.path.dirname(out), "ai-radar-trend.json")
+
+
+def _write_trend(out: str, payload: dict, now: datetime) -> None:
+    """追加一档轻量快照；任何失败都只记日志，不影响榜单主产物。"""
+    try:
+        path = _trend_path(out)
+        slots = []
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as handle:
+                old = json.load(handle)
+            if isinstance(old, dict) and isinstance(old.get("slots"), list):
+                slots = old["slots"]
+        topics = []
+        for event in payload.get("all_topics", []):
+            label = str(event.get("label") or "")
+            if not label:
+                continue
+            topics.append({
+                "key": hashlib.sha1(label.encode("utf-8")).hexdigest()[:12],
+                "label": label,
+                "report_count": int(event.get("report_count") or 0),
+                "source_count": int(event.get("source_count") or 0),
+                "heat": round(float(event.get("heat") or 0), 2),
+            })
+        slot = {"window_end_label": payload.get("window_end_label", ""),
+                "generated_at": now.isoformat(), "topics": topics}
+        slots = slots[-(TREND_SLOTS - 1):] + [slot]
+        atomic_write(path, json.dumps({"schema": "trend-1", "slots": slots},
+                                      ensure_ascii=False, indent=2) + "\n")
+    except Exception as exc:
+        _log("趋势快照写入失败（%s: %s），榜单不受影响"
+             % (type(exc).__name__, exc))
 
 
 def _degrade(out: str, window: str, config, reason: str) -> None:
@@ -81,6 +124,7 @@ def _run() -> int:
     # 显式关掉 AI 是正常模式选择，不算降级；只有失败留下 reason 才是 degraded。
     payload = HR.build_payload(kept, config, window, mode, bool(reason), reason)
     atomic_write(config["out"], HR.render_json(payload))
+    _write_trend(config["out"], payload, now)
     _log("已生成热点榜 -> %s（模式 %s / 事件 %d / 窗口 %s）"
          % (config["out"], mode, len(payload["all_topics"]), window))
     return 0

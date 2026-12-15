@@ -6,6 +6,18 @@
 每次改动都在这里记一条。**改排版必须重跑 `tools/golden_snapshot.py --write` 更新行为基线**，
 并把「改了什么、为什么」写在这份文件里——否则下次没人知道基线是被谁动的。
 
+## [1.33.1] - 2026-12-15
+
+### 审核后 P0 修复与产品收敛（本轮用户拍板：1/2 择优执行，3 接受趋势丢失）
+- **意见站数据可靠性**：`m_store.snapshot()` 把 `pending.jsonl` 纳入每日快照；`m-landing.service` 回灌改为「tmpfs 文件缺失/空才复制」并补上 pending，服务重启/部署不再用旧快照覆盖当日新增；`resolve()` 返回更新后的记录，`m_landing` 用同一条记录发信，通知正文不再误报 `Status: pending`。
+- **超时与巡检健壮性**：`ai-brief.service` / `ai-digest.service` 显式 `TimeoutStartSec=300`、`ai-model-refresh.service` 设 900，避免默认 90 秒截断降级链；`model_probe._page_alignment()` 对「合法 JSON 但非 dict」加类型守卫，代码内巡检不再因此崩溃。
+- **CF 双窗口门闩并发**：新增独立 `.lock` 文件的 `fcntl.flock` 临界区，把「检查 + 占用窗口」合并为原子 `_cf_claim_window()`；网络调用不持锁，旧门闩迁移语义不变，杜绝冷启动并发双花额度。
+- **热点主通道校验**：`hot_ai.call_radar_ai()` 主通道返回非空文本后必须先过 `parse_radar_json()`，否则记失败并转备用链，避免脏文本整批降级关键词榜、也避免把坏模型写进周更注册表。
+- **AI 目光统一**：站内露出全部收敛到 `ai-brief.html`（近 4 小时中文简报），`reader.html` 删除旧 `ai-digest` 按钮、页脚改指简报，`index.html` 指引去掉旧页入口；旧 `ai-digest.html` 保留 URL 可访问但不再露出（本轮不改 `ai_digest.py`，守住零改动清单）。
+- **首页 AI 日报 + 简报过期提示**：首页首屏新增「AI 目光」卡片，取 `ai-radar.json` 前 3 热点并指向统一后的简报页，同时给 `radar_expose` / `radar_click` 埋点（有 GTM dataLayer 才发）；简报页内嵌生成时间戳，超过 8 小时由浏览器显示过期横幅，解决“保上一期”静默误导。
+- **RDR-04 最小趋势（内存态）**：`hot_topics.py` 每次产出榜单后追加 `ai-radar-trend.json`（与榜单同目录的 tmpfs，最多 4 档，不写 SD、不调 AI）；热点页按最近档位显示「新增/升温/回落/持续」与近档报道数，并明确注明「仅保存在本次运行期间，服务重启后清空并重新累计，不保存长期历史」。RDR-05/06（多源观点/立场光谱）推迟下期。
+- 测试 841 → 848（新增 `test_ai_radar_trend.py` 2 例，另补门闩并发、巡检异常 JSON、主通道脏 JSON、pending 快照、邮件状态、过期横幅等断言）；版本锚点、四页脚、`feed.xml` generator、`AI_PAGE_VERSION` 同步 1.33.1；四项门禁全绿。
+
 ## [1.33.0] - 2026-12-15
 
 ### **P1** 免费模型周更注册表：每周实测候选模型，额度与可用性不再靠猜

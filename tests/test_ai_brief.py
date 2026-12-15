@@ -199,6 +199,12 @@ class TestRenderSummaryHtml(unittest.TestCase):
         self.assertIn("gemma-x", page)
         self.assertIn("Cloudflare", page)
 
+    def test_page_carries_generation_timestamp_for_stale_banner(self):
+        page = AS.render_summary_html("摘要", "m", "Zhipu", "窗口", 3)
+        self.assertIn('id="stale-banner"', page)
+        self.assertIn('data-gen-ts="', page)
+        self.assertIn("可能已过期", page)
+
     def test_paragraphs_become_separate_cards(self):
         page = AS.render_summary_html("甲。\n\n乙。", "m", "OpenRouter", "窗口", 3)
         self.assertIn('<p class="summary">甲。</p>', page)

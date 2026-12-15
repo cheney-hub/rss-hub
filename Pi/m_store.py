@@ -119,7 +119,11 @@ class IdeaStore:
         return True
 
     def resolve(self, idea_id, verdict, reason_code, channel="", model=""):
-        """Move an idea to approved on 'ok', otherwise mark it rejected."""
+        """Move an idea to approved on 'ok', otherwise mark it rejected.
+
+        Return the updated record on success (None when the id is unknown) so
+        callers can mail the same verdict they just persisted.
+        """
         with self._lock:
             pending = self.load(PENDING_FILE)
             chosen = None
@@ -130,7 +134,7 @@ class IdeaStore:
                 else:
                     rest.append(rec)
             if chosen is None:
-                return False
+                return None
             chosen.update(verdict=verdict, reason_code=reason_code,
                           channel=channel, model=model)
             if verdict == "ok":
@@ -139,7 +143,7 @@ class IdeaStore:
             else:
                 rest.append(chosen)
             _write_path(self.path(PENDING_FILE), rest, MAX_PENDING)
-        return True
+        return chosen
 
     def latest(self, limit=LATEST_LIMIT):
         """Return at most `limit` newest ideas with optional AI comment."""
@@ -166,15 +170,19 @@ class IdeaStore:
             _write_path(self.path(APPROVED_FILE), rows, MAX_APPROVED)
 
     def snapshot(self, dest):
-        """Atomically snapshot approved ideas and pending mail retries."""
+        """Atomically snapshot approved, pending and mail retry queues."""
         path = os.path.abspath(dest)
-        retry_path = os.path.join(os.path.dirname(path), RETRY_FILE)
-        os.makedirs(os.path.dirname(path) or ".", mode=0o700, exist_ok=True)
+        directory = os.path.dirname(path)
+        retry_path = os.path.join(directory, RETRY_FILE)
+        pending_path = os.path.join(directory, PENDING_FILE)
+        os.makedirs(directory or ".", mode=0o700, exist_ok=True)
         with self._lock:
             rows = self.load(APPROVED_FILE)[-MAX_APPROVED:]
             retries = self.load(RETRY_FILE)
+            pending = self.load(PENDING_FILE)
             _write_path(path, rows, MAX_APPROVED)
             _write_path(retry_path, retries, MAX_APPROVED)
+            _write_path(pending_path, pending, MAX_PENDING)
         return len(rows)
 
     def retry_records(self):

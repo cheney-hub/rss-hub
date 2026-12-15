@@ -27,9 +27,11 @@
 <style>
   :root{color-scheme:light dark;--bg:#f6f7fb;--card:#fff;--text:#1b2030;
         --sub:#667085;--line:#e6e8ef;--accent:#3b63d7;--accent-2:#7a5cf0;
+        --accent-soft:#eaf1fe;
         --shadow:0 1px 3px rgba(20,30,60,.07);--shadow-hover:0 6px 18px rgba(20,30,60,.13)}
   @media (prefers-color-scheme:dark){:root{--bg:#141824;--card:#1e2432;--text:#eef1f8;
-        --sub:#9aa5bd;--line:#30384a;--accent:#8aa8ff;--accent-2:#a78bfa}}
+        --sub:#9aa5bd;--line:#30384a;--accent:#8aa8ff;--accent-2:#a78bfa;
+        --accent-soft:#1b2635}}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--text);
        font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif}
@@ -48,6 +50,9 @@
   .title{color:var(--text);font-size:16px;font-weight:700;text-decoration:none;line-height:1.45}
   a.title:hover{color:var(--accent);text-decoration:underline}
   .stats{margin:6px 0 0;color:var(--sub);font-size:12px;font-variant-numeric:tabular-nums}
+  .trend{display:inline-block;margin-top:6px;padding:2px 8px;border-radius:999px;
+         background:var(--accent-soft);color:var(--accent);font-size:11px;font-weight:700}
+  .series{color:var(--sub);font-size:11px;margin-left:6px;font-variant-numeric:tabular-nums}
   .samples{margin:8px 0 0;padding-left:18px;color:var(--sub);font-size:12px}
   .samples li{margin-bottom:2px}
   .samples a{color:var(--sub);text-decoration:none}
@@ -65,8 +70,9 @@
     <span class="window" id="window"></span>
   </div>
   <p class="note" id="note"></p>
+  <p class="note" id="trend-note">趋势基于本机最近 4 档（每小时一档，约 4 小时）报道数变化实时计算，仅保存在本次运行期间；服务重启后清空并重新累计，不保存长期历史。</p>
   <main id="board" aria-live="polite"></main>
-  <div class="foot">rss-hub v1.33.0 · <a href="./reader.html">返回 RSS 新闻阅读页</a></div>
+  <div class="foot">rss-hub v1.33.1 · <a href="./reader.html">返回 RSS 新闻阅读页</a></div>
 </div>
 <script>
 (function(){
@@ -75,6 +81,8 @@
   var modeEl = document.getElementById('mode');
   var windowEl = document.getElementById('window');
   var noteEl = document.getElementById('note');
+  var trendNote = document.getElementById('trend-note');
+  var trendSlots = [];
 
   function el(tag, cls, text){
     var node = document.createElement(tag);
@@ -116,6 +124,35 @@
     }
     return ul;
   }
+  function slotCounts(label){
+    var counts = [];
+    for(var i = 0; i < trendSlots.length; i++){
+      var topics = trendSlots[i] && trendSlots[i].topics;
+      if(!Array.isArray(topics)) continue;
+      for(var j = 0; j < topics.length; j++){
+        if(topics[j] && topics[j].label === label){
+          counts.push(Number(topics[j].report_count) || 0);
+          break;
+        }
+      }
+    }
+    return counts;
+  }
+  function trendInfo(topic){
+    var label = topic && topic.label ? topic.label : '';
+    var counts = slotCounts(label);
+    if(!counts.length) return null;
+    var cur = Number(topic.report_count) || 0;
+    var tag = '持续';
+    if(counts.length < 2) tag = '新增';
+    else {
+      var prev = counts[counts.length - 2];
+      if(prev === 0) tag = '新增';
+      else if(cur >= prev * 1.5) tag = '升温';
+      else if(cur <= prev * 0.7) tag = '回落';
+    }
+    return {tag:tag, series:counts.join('→')};
+  }
   function topicCard(topic){
     var card = el('article', 'topic');
     var head = el('div', 'head');
@@ -125,10 +162,21 @@
     card.appendChild(head);
     card.appendChild(el('p', 'stats', '热度 ' + topic.heat + ' · '
       + topic.report_count + ' 篇 · ' + topic.source_count + ' 家来源'));
+    var trend = trendInfo(topic);
+    if(trend){
+      var line = el('div');
+      line.appendChild(el('span', 'trend', trend.tag));
+      line.appendChild(el('span', 'series', '近档报道数 ' + trend.series));
+      card.appendChild(line);
+    }
     card.appendChild(sampleList(topic));
     return card;
   }
-  function render(payload){
+  function render(payload, trend){
+    trendSlots = (trend && Array.isArray(trend.slots)) ? trend.slots : [];
+    trendNote.textContent = '趋势基于本机最近 4 档（每小时一档）报道数变化实时计算，'
+      + '仅保存在本次运行期间；服务重启后清空并重新累计，不保存长期历史。'
+      + '（已累计 ' + trendSlots.length + ' 档）';
     var all = (payload && Array.isArray(payload.all_topics)) ? payload.all_topics : [];
     modeEl.textContent = payload && payload.mode === 'ai' ? 'AI 整理' : '关键词统计';
     windowEl.textContent = payload && payload.window_end_label
@@ -148,9 +196,13 @@
     board.replaceChildren();
   }
   function load(){
-    fetch('./ai-radar.json?t=' + Date.now(), {cache:'no-store'})
-      .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(render)
+    var radar = fetch('./ai-radar.json?t=' + Date.now(), {cache:'no-store'})
+      .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    var trend = fetch('./ai-radar-trend.json?t=' + Date.now(), {cache:'no-store'})
+      .then(function(r){ return r.ok ? r.json() : {slots:[]}; })
+      .catch(function(){ return {slots:[]}; });
+    Promise.all([radar, trend])
+      .then(function(results){ render(results[0], results[1]); })
       .catch(fail);
   }
   load();

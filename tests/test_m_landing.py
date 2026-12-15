@@ -164,6 +164,8 @@ class StoreTests(unittest.TestCase):
         retry_copy = os.path.join(os.path.dirname(dest), m_store.RETRY_FILE)
         self.assertEqual([r["id"] for r in store.load(retry_copy)],
                          ["retry-x"])
+        pending_copy = os.path.join(os.path.dirname(dest), m_store.PENDING_FILE)
+        self.assertEqual(len(store.load(pending_copy)), 40)
 
 
 class FilterTests(unittest.TestCase):
@@ -371,6 +373,9 @@ class HandlerTests(unittest.TestCase):
         self.assertEqual(len(store.latest()), 1)
         self.assertEqual(store.load(m_store.PENDING_FILE), [])
         self.assertEqual(send.call_count, 1)
+        sent = send.call_args[0][0]
+        self.assertEqual(sent.get("verdict"), "ok")
+        self.assertEqual(sent.get("reason_code"), "OK")
 
     def test_input_boundaries(self):
         """Text length, URLs, emails, and phone-like strings are rejected."""

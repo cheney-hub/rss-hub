@@ -56,7 +56,9 @@ def parse_radar_json(text: str, max_index: int) -> Optional[List[Dict[str, Any]]
         parsed = _parse_group(row, max_index)
         if parsed is not None:
             groups.append(parsed)
-    return groups or None
+    # 合法空结果 `{"groups":[]}` 表示没有可归并事件，不能当成解析失败；
+    # 但非空输入里所有组都非法时仍返回 None，避免把坏模型记成成功。
+    return groups if groups or not data["groups"] else None
 
 
 def _parse_group(row: Any, max_index: int) -> Optional[Dict[str, Any]]:
@@ -109,11 +111,14 @@ def call_radar_ai(numbered_samples: Sequence[Tuple[int, str]],
     try:
         text = _primary(prompt)
         latency = int((time.monotonic() - started) * 1000)
-        if text and text.strip():
+        # 主路与备路必须同一套 JSON 门槛：非空散文/HTML/截断 JSON 不能记成功，
+        # 否则绕过备用模型还会污染周更注册表（把坏模型评成可用）。
+        if (text and text.strip()
+                and parse_radar_json(text, len(numbered_samples)) is not None):
             AS.record_model_result("pollinations", primary_model, True,
                                    latency_ms=latency)
             return text, ""
-        primary_error = "返回空正文"
+        primary_error = "JSON 无效" if text and text.strip() else "返回空正文"
         AS.record_model_result("pollinations", primary_model, False,
                                reason=primary_error, latency_ms=latency)
     except Exception as exc:

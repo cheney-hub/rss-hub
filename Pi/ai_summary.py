@@ -45,8 +45,14 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Set, Tuple
+
+try:
+    import fcntl                       # Pi/Linux：门闩跨进程互斥
+except ImportError:                    # Windows 单测环境：退化为无锁，不阻塞测试
+    fcntl = None
 
 import ai_model_registry as MR
 
@@ -106,7 +112,7 @@ CF_DAY_GATE = "/dev/shm/rss-hub/.cf-brief-day"
 CF_HOURS_DEFAULT = "11-14,20-23"
 
 PAGE_TITLE = "AI 新闻摘要 · 近四小时 RSS 新闻"
-AI_PAGE_VERSION = "1.33.0"     # 发版时随 version.py / CHANGELOG 四件套一起改
+AI_PAGE_VERSION = "1.33.1"     # 发版时随 version.py / CHANGELOG 四件套一起改
 
 SUMMARY_SYSTEM = (
     "你是一名中文新闻编辑。只依据用户给出的 RSS 新闻条目写一份中文简报，"
@@ -658,21 +664,36 @@ def _cf_window_used(key: str) -> bool:
     return date == _cf_today() and key in used
 
 
-def _cf_mark_window(key: str) -> None:
-    """先把本窗口记入门闩再调用 CF，无论成败该窗口当天都消耗一次。
-
-    保留当天其它已用窗口（中午/晚上各一次）；写失败只记日志不阻塞主流程。
-    """
-    if not key:
+@contextmanager
+def _cf_lock():
+    """门闩锁用独立文件：os.replace 会换 inode，锁在门闩文件上会失效。"""
+    path = _cf_gate_path() + ".lock"
+    try:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    except OSError as exc:
+        _log("摘要通道：Cloudflare 门闩锁创建失败（%s），不阻塞主流程" % exc)
+        yield
         return
-    date, used = _cf_gate_state()
-    today = _cf_today()
-    if date == today:
-        if key in used:
-            return
-    else:
-        used = []  # 过期门闩（含旧格式昨日日期）重置为今日新账本
-    used.append(key)
+    try:
+        if fcntl is not None:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+            except OSError as exc:
+                # 锁本身失败不能冒到主链：退化成无锁，仍由门闩文件提供最后一道判断。
+                _log("摘要通道：Cloudflare 门闩加锁失败（%s），退化为无锁" % exc)
+        yield
+    finally:
+        if fcntl is not None:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
+        os.close(fd)
+
+
+def _cf_write_gate(today: str, used: List[str]) -> bool:
+    """原子写门闩；成功 True，失败 False（调用方据此放弃本次 CF，避免双花）。"""
     path = _cf_gate_path()
     d = os.path.dirname(path) or "."
     fd = -1
@@ -681,7 +702,10 @@ def _cf_mark_window(key: str) -> None:
         fd, tmp = tempfile.mkstemp(dir=d, prefix=".cf-brief-day-", suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(json.dumps({"date": today, "used": used}, ensure_ascii=False))
+        fd = -1
         os.replace(tmp, path)
+        tmp = ""
+        return True
     except Exception as exc:
         if fd >= 0:
             try:
@@ -693,7 +717,27 @@ def _cf_mark_window(key: str) -> None:
                 os.unlink(tmp)
             except OSError:
                 pass
-        _log("摘要通道：Cloudflare 窗口门闩写入失败（%s），不阻塞主流程" % exc)
+        _log("摘要通道：Cloudflare 窗口门闩写入失败（%s），本次放弃 CF 以免双花" % exc)
+        return False
+
+
+def _cf_claim_window(key: str) -> bool:
+    """原子「检查 + 占用」窗口，返回本次是否拿到当天该窗口的唯一名额。"""
+    if not key:
+        return False
+    with _cf_lock():
+        date, used = _cf_gate_state()
+        today = _cf_today()
+        if date == today and key in used:
+            return False
+        fresh = list(used) if date == today else []
+        fresh.append(key)
+        return _cf_write_gate(today, fresh)
+
+
+def _cf_mark_window(key: str) -> None:
+    """兼容旧接口：先占门闩再调用 CF，无论成败该窗口当天都消耗一次。"""
+    _cf_claim_window(key)
 
 
 def _cf_day_locked() -> bool:
@@ -716,15 +760,14 @@ def _call_cloudflare_once(prompt: str) -> Optional[Tuple[str, str, str]]:
         _log("摘要通道：不在 CF 放行窗口（%s），跳过，保上一期"
              % "/".join(_cf_windows()))
         return None
-    if _cf_window_used(wkey):
-        _log("摘要通道：该窗口当天已用过 Cloudflare，保上一期（窗口 %s）" % wkey)
-        return None
     cf_key = os.environ.get("LLM_API_KEY", "").strip()
     if not cf_key:
         # 缺 key 根本没发起调用，不消耗该窗口额度（补上 key 后仍可试一次）
         _log("摘要通道：缺少 LLM_API_KEY，Cloudflare 不可用")
         return None
-    _cf_mark_window(wkey)
+    if not _cf_claim_window(wkey):
+        _log("摘要通道：该窗口当天已用过 Cloudflare，保上一期（窗口 %s）" % wkey)
+        return None
     cf_model = os.environ.get("LLM_MODEL", "@cf/meta/llama-3.1-8b-instruct-fp8-fast")
     cf_base = os.environ.get(
         "LLM_BASE_URL",
@@ -871,6 +914,9 @@ _SUMMARY_HTML_TEMPLATE = """<!DOCTYPE html>
   h1 { font-size: 24px; margin: 0 0 6px; padding-left: 11px;
        border-left: 3px solid #2b7a78; border-left-color: var(--ac, #2b7a78); }
   .sub { color: #666; color: var(--muted, #666); font-size: 12.5px; margin: 0 0 22px; }
+  .stale-banner { background: #fff4e5; border: 1px solid #f0c080; color: #7a4b00;
+                  padding: 10px 12px; border-radius: 10px; margin: 0 0 14px; font-size: 13px; }
+  .stale-banner[hidden] { display: none; }
   .summary-card { background: #fff; background: var(--card, #fff);
                   border: 1px solid #eee; border-color: var(--bd, #eee);
                   border-radius: 14px; padding: 20px 22px;
@@ -881,14 +927,29 @@ _SUMMARY_HTML_TEMPLATE = """<!DOCTYPE html>
   footer a { color: var(--ac, #2b7a78); text-decoration: none; }
 </style>
 </head>
-<body>
+<body data-gen-ts="%d" data-gen-label="%s">
 <h1>%s</h1>
 <p class="sub">窗口 %s · %d 条 RSS 新闻 · 生成于 %s · 通道 %s / 模型 %s · 仅供参考</p>
+<div class="stale-banner" id="stale-banner" hidden></div>
 <article class="summary-card">
 %s
 </article>
 <footer><a href="./reader.html">返回 RSS 新闻阅读页</a> · rss-hub v%s ·
 本页由 AI 自动生成，可能存在偏差，请以原文为准。新闻版权归原作者所有。</footer>
+<script>(function(){
+  // 全链失败时保上一期，静态页不会重生成；由浏览器按生成时间判断并提示过期。
+  try {
+    var ts = parseInt(document.body.getAttribute('data-gen-ts'), 10) || 0;
+    if (!ts) return;
+    var hours = (Date.now() - ts * 1000) / 3600000;
+    if (hours >= 8) {
+      var box = document.getElementById('stale-banner');
+      box.textContent = '本简报生成于 ' + document.body.getAttribute('data-gen-label')
+        + '（约 ' + Math.floor(hours) + ' 小时前），可能已过期，请稍后刷新。';
+      box.hidden = false;
+    }
+  } catch (e) { /* 老浏览器不支持时静默跳过，不影响正文 */ }
+})();</script>
 </body>
 </html>
 """
@@ -904,6 +965,7 @@ def render_summary_html(summary_text: str, model: str, route: str,
                      % html.escape(p).replace("\n", "<br>") for p in paras)
     return _SUMMARY_HTML_TEMPLATE % (
         html.escape(PAGE_TITLE), item_count, html.escape(PAGE_TITLE),
-        CANONICAL, CANONICAL, html.escape(PAGE_TITLE), html.escape(window),
+        CANONICAL, CANONICAL, int(time.time()), html.escape(gen_time),
+        html.escape(PAGE_TITLE), html.escape(window),
         item_count, gen_time, html.escape(route or "未知"),
         html.escape(model or "未知"), body, html.escape(AI_PAGE_VERSION))

@@ -22,8 +22,9 @@ EnvironmentFile=-/home/user/site/m-landing.env
 # 冷启动 /dev/shm 为空：建 0700 目录，拷静态页，再回灌 SD 上每日快照。
 ExecStartPre=/usr/bin/install -d -m 700 /dev/shm/rss-hub /dev/shm/rss-hub/m-landing /dev/shm/rss-hub/m-landing/site
 ExecStartPre=-/bin/cp -f /home/user/site-m/index.html /home/user/site-m/robots.txt /home/user/site-m/sitemap.xml /dev/shm/rss-hub/m-landing/site/
-ExecStartPre=-/bin/cp -f /var/lib/m-landing/ideas.jsonl /dev/shm/rss-hub/m-landing/ideas.jsonl
-ExecStartPre=-/bin/cp -f /var/lib/m-landing/mail_retry.jsonl /dev/shm/rss-hub/m-landing/mail_retry.jsonl
+# 只在 tmpfs 文件缺失/空时回灌快照；服务重启时必须保留当日新增意见与待发队列，
+# 否则每次部署或 Restart=always 都会用 00:10 的旧快照覆盖当天数据。
+ExecStartPre=-/bin/sh -c 'd=/dev/shm/rss-hub/m-landing; s=/var/lib/m-landing; for n in ideas.jsonl pending.jsonl mail_retry.jsonl; do [ -s "$d/$n" ] || cp -f "$s/$n" "$d/$n"; done'
 ExecStart=/usr/bin/python3 /home/user/pi-pipeline/m_landing.py --root /dev/shm/rss-hub/m-landing/site --port 8082 --bind 127.0.0.1
 # 不在停止/重启时写 SD：缺 env 会 Restart=always 每 5 秒写一次；持久化只靠每日 timer（RPO 24h）。
 Restart=always

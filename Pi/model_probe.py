@@ -332,7 +332,8 @@ def _page_alignment() -> List[str]:
         issues.append("ai-brief.html 读不到（%s）" % exc)
     try:
         with open(RADAR_OUT, encoding="utf-8") as handle:
-            mode = json.load(handle).get("mode")
+            radar = json.load(handle)
+        mode = radar.get("mode") if isinstance(radar, dict) else None
         if mode not in ("ai", "keyword"):
             issues.append("ai-radar.json mode 异常（%s）" % mode)
     except (OSError, UnicodeError, ValueError, TypeError) as exc:

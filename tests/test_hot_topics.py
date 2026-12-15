@@ -655,8 +655,10 @@ class TestParseRadarJson(unittest.TestCase):
         ]})
         self.assertIsNone(HA.parse_radar_json(text, 5))
 
-    def test_empty_groups_fails(self):
-        self.assertIsNone(HA.parse_radar_json('{"groups":[]}', 5))
+    def test_empty_groups_is_valid_but_all_invalid_groups_fail(self):
+        self.assertEqual(HA.parse_radar_json('{"groups":[]}', 5), [])
+        self.assertIsNone(HA.parse_radar_json(
+            '{"groups":[{"event":"x","indices":[99]}]}', 5))
 
     def test_event_truncated_to_40(self):
         text = json.dumps({"groups": [
@@ -725,6 +727,18 @@ class TestRouting(unittest.TestCase):
                                side_effect=["", text]) as call:
             self.assertIsNotNone(HA.merge_clusters([(1, "标题")], cfg)[0])
         self.assertEqual(call.call_count, 2)
+
+    def test_primary_non_json_uses_backup_and_is_not_recorded_success(self):
+        cfg = _config(zhipu_key="fake-key")
+        valid = '{"groups":[{"event":"事件","indices":[1]}]}'
+        with mock.patch.object(HA.AS, "call_text_openai",
+                               side_effect=["抱歉无法完成", valid]) as call, \
+                mock.patch.object(HA.AS, "record_model_result") as record:
+            groups, _ = HA.merge_clusters([(1, "标题")], cfg)
+        self.assertIsNotNone(groups)
+        self.assertEqual(call.call_count, 2)
+        self.assertTrue(any(c.args[0] == "pollinations" and c.args[2] is False
+                            for c in record.call_args_list))
 
     def test_no_backup_key_reports_reason(self):
         with mock.patch.object(HA.AS, "call_text_openai",

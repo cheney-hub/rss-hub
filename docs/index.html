@@ -80,6 +80,11 @@
   .guide b{color:var(--text)}
   .guide a{color:var(--accent);font-weight:700;border-bottom:1px solid var(--accent)}
   .guide a:hover{color:var(--accent)}
+  .gaze-topics{margin:10px 0 0;padding:0;list-style:none}
+  .gaze-topics li{padding:5px 0;border-bottom:0;font-size:13.5px}
+  .gaze-topics a{color:var(--accent);font-weight:600}
+  .gaze-links{margin-top:8px;font-size:13px}
+  .gaze-links a{color:var(--accent);font-weight:600}
   .foot{color:var(--sub);font-size:12px;text-align:center;margin-top:26px}
 </style>
 </head>
@@ -93,11 +98,21 @@
     <b>网页浏览指引</b>
     <ol>
       <li><b>看最新头条</b>：本页往下的「最新头条」按发布时间倒序，点标题直达原文；按来源与时间细读，去 <a href="./reader.html">RSS 新闻阅读页</a>。</li>
-      <li><b>看 AI 整理</b>：<a href="./ai-brief.html">AI 新闻摘要</a>每 4 小时成稿，<a href="./ai-digest.html">AI 新闻精选</a>白天每小时更新，<a href="./hot-topics.html">新闻热点榜</a>每小时归并同事件。</li>
+      <li><b>看 AI 整理</b>：<a href="./ai-brief.html">AI 新闻摘要</a>每 4 小时成稿，<a href="./hot-topics.html">新闻热点榜</a>每小时归并同事件。</li>
       <li><b>看可视化与设备效果</b>：<a href="./board.html">RSS 看板实时图</a>看全天的发布节奏，<a href="./screen.html">屏幕效果</a>与 <a href="https://moreaix.com/kindle/">Kindle 看板</a>看墨水屏上实际显示的样子。</li>
       <li><b>在手机上长期订阅</b>：用下面的「复制订阅地址」粘贴到 RSS 阅读器；iPhone 用户按 <a href="./subscribe.html">用 iPhone 订阅</a> 的图文步骤操作。</li>
     </ol>
     <div class="meta">所有页面免费、无需注册；点上面的链接会打开对应页面，原页随时可返回。</div>
+  </div>
+
+  <div class="card gaze" id="gaze-card">
+    <b>AI 目光 · 近 4 小时</b>
+    <div class="meta" id="gaze-window">热点与摘要一屏速览</div>
+    <ul class="gaze-topics" id="gaze-list"><li class="meta">正在载入今日热点…</li></ul>
+    <div class="meta gaze-links">
+      <a href="./ai-brief.html" id="gaze-brief">读 AI 新闻摘要</a> ·
+      <a href="./hot-topics.html" id="gaze-radar">看完整热点榜</a>
+    </div>
   </div>
 
   <div class="card pros">
@@ -170,7 +185,7 @@
     <a href="./board.html">RSS 看板实时图</a> ·
     <a href="./subscribe.html">用 iPhone 订阅</a> ·
     <a href="https://github.com/cheney-hub/rss-hub">源码仓库</a>
-    <div style="margin-top:6px">rss-hub v1.33.0 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
+    <div style="margin-top:6px">rss-hub v1.33.1 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
   </div>
 </div>
 
@@ -192,6 +207,54 @@ function fmt(d){
   if(min < 1440) return Math.round(min/60) + ' 小时前';
   return (d.getMonth()+1) + '/' + d.getDate();
 }
+
+/* 首页 AI 目光：只取热点榜 top3，全部用 textContent 建节点（标题来自第三方）。 */
+function gazeTopicUrl(topic){
+  const samples = (topic && Array.isArray(topic.samples)) ? topic.samples : [];
+  for(const s of samples){
+    const u = (s && s.link) || '';
+    if(/^https?:\/\//i.test(u)) return u;
+  }
+  return '';
+}
+fetch('./ai-radar.json?t=' + Date.now(), {cache:'no-store'})
+  .then(r => { if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+  .then(data => {
+    const list = document.getElementById('gaze-list');
+    const topics = (data && Array.isArray(data.top_topics))
+      ? data.top_topics.slice(0, 3) : [];
+    document.getElementById('gaze-window').textContent =
+      (data && data.window_end_label) ? ('窗口 ' + data.window_end_label) : '';
+    if(!topics.length){
+      list.replaceChildren(note('热点暂不可用，可直接看完整热点榜'));
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    for(const t of topics){
+      const li = document.createElement('li');
+      const a = document.createElement('a');
+      a.textContent = t.label || '未命名事件';
+      const url = gazeTopicUrl(t);
+      if(url){ a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+      li.appendChild(a);
+      frag.appendChild(li);
+    }
+    list.replaceChildren(frag);
+    if(window.dataLayer){
+      window.dataLayer.push({event:'radar_expose', topics:topics.length});
+    }
+  })
+  .catch(() => {
+    document.getElementById('gaze-list').replaceChildren(note('热点暂不可用，可直接看完整热点榜'));
+  });
+['gaze-brief','gaze-radar'].forEach(function(id){
+  const a = document.getElementById(id);
+  if(a) a.addEventListener('click', function(){
+    if(window.dataLayer){
+      window.dataLayer.push({event:'radar_click', target:(id === 'gaze-brief' ? 'brief' : 'radar')});
+    }
+  });
+});
 
 /* 设备版与轮播游标都在树莓派上（moreaix.com），GitHub Pages 只发完整版 feed.xml。
    跨域读是允许的：Pi 的 serve.py 对所有响应都带 access-control-allow-origin: *。 */

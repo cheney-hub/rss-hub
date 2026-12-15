@@ -19,6 +19,8 @@ StateDirectoryMode=0700
 EnvironmentFile=-/home/user/site/zhipu.env
 EnvironmentFile=-/home/user/site/openrouter.env
 EnvironmentFile=-/home/user/site/pollinations.env
+# 22 个候选串行实测 + 代码内巡检会超过默认 90s，留足上限；周任务失败不影响生产链。
+TimeoutStartSec=900
 ExecStart=/usr/bin/python3 /home/user/pi-pipeline/model_probe.py
 # 代码内巡检：探测成功后立刻校验注册表新鲜度、三个生产服务的指向与线上产物，
 # 结论写到 StateDirectory 的 weekly-check.json；不依赖 WorkBuddy 外部自动化。

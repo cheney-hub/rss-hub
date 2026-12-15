@@ -196,11 +196,12 @@ class IdeaApiMixin:
         rec = self._build_record(payload, text)
         self.idea_store.add_pending(rec)
         verdict = classify(text)
-        self.idea_store.resolve(rec["id"], verdict.verdict,
-                                verdict.reason_code, verdict.channel,
-                                verdict.model)
+        resolved = self.idea_store.resolve(rec["id"], verdict.verdict,
+                                           verdict.reason_code, verdict.channel,
+                                           verdict.model)
         if verdict.verdict == "ok" and self.idea_mailer.configured():
-            self.idea_mailer.send(rec)
+            # 用刚写盘的同一条记录发信，避免通知正文仍显示 pending/PENDING。
+            self.idea_mailer.send(resolved or rec)
         self._accepted()
 
     def _accepted(self):
