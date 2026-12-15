@@ -1,5 +1,5 @@
 """近 4 小时 AI 中文简报页（Pi/ai_brief.py）离线测试：打桩代替真实 LLM，
-覆盖窗口过滤、三层降级链（Pollinations→智谱→CF）、CF 日门闩、清洗转义、
+覆盖窗口过滤、三层降级链（Pollinations→智谱→CF）、CF 双窗口门闩、清洗转义、
 页面元信息与「条目不足 / 全挂保留上一期」兜底；不碰旧 ai-digest 页断言（在 test_ai_digest.py）。
 """
 import io
@@ -22,8 +22,8 @@ import ai_summary as AS  # noqa: E402
 _OTHER_PAGES = ("index.html", "screen.html", "board.html", "subscribe.html",
                 "ai-digest.html")
 
-# 生产默认全天放行 CF（00-23）；历史用例不依赖真实时钟，显式放开以保证稳定。
-# 夜间档窗口判断仍由 TestThreeTierChain 的专门用例（显式 env="20-23"）覆盖。
+# 生产默认 CF 中午/晚上双窗口；历史用例不依赖真实时钟，显式放开单窗口以保证稳定。
+# 双窗口、旧门闩迁移与窗口判断由 tests/test_ai_brief_cf_windows.py 专门覆盖。
 _CF_HOURS_PRODUCTION_DEFAULT = AS.CF_HOURS_DEFAULT
 
 
@@ -363,7 +363,7 @@ class TestGenerateSummaryRoutes(unittest.TestCase):
 
 
 class TestThreeTierChain(unittest.TestCase):
-    """三层默认链：Pollinations → 智谱 → CF（日门闩）。"""
+    """三层默认链：Pollinations → 智谱 → CF（窗口门闩）。"""
 
     def test_pollinations_success_skips_other_layers(self):
         fake = mock.MagicMock(return_value="第一层正文")
@@ -450,8 +450,10 @@ class TestThreeTierChain(unittest.TestCase):
             result = AS._call_cloudflare_once("提示词")
         self.assertEqual(result[0], "跨日正文")
         self.assertEqual(fake.call_count, 1)
-        self.assertEqual(open(gate, encoding="utf-8").read().strip(),
+        gate_state = json.loads(open(gate, encoding="utf-8").read())
+        self.assertEqual(gate_state["date"],
                          datetime.now(AS.SGT).strftime("%Y-%m-%d"))
+        self.assertEqual(gate_state["used"], ["00-23"])
 
     def test_cf_gate_written_even_when_call_fails(self):
         gate = os.path.join(tempfile.mkdtemp(), "gate")
@@ -460,16 +462,18 @@ class TestThreeTierChain(unittest.TestCase):
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake):
             self.assertIsNone(AS._call_cloudflare_once("提示词"))
-        self.assertEqual(open(gate, encoding="utf-8").read().strip(),
+        gate_state = json.loads(open(gate, encoding="utf-8").read())
+        self.assertEqual(gate_state["date"],
                          datetime.now(AS.SGT).strftime("%Y-%m-%d"))
+        self.assertEqual(gate_state["used"], ["00-23"])
         # 同一天再调一次直接跳过，不会重试风暴
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake):
             self.assertIsNone(AS._call_cloudflare_once("提示词"))
         self.assertEqual(fake.call_count, 1)
 
-    def test_cf_hours_production_default_is_full_day(self):
-        self.assertEqual(_CF_HOURS_PRODUCTION_DEFAULT, "00-23")
+    def test_cf_hours_production_default_is_two_windows(self):
+        self.assertEqual(_CF_HOURS_PRODUCTION_DEFAULT, "11-14,20-23")
 
     def test_daytime_skips_cloudflare_without_consuming_day_gate(self):
         gate = os.path.join(tempfile.mkdtemp(), "gate")
@@ -513,10 +517,13 @@ class TestThreeTierChain(unittest.TestCase):
             result = AS.generate_summary("提示词")
         self.assertEqual(result, ("夜间兜底正文", "cf-model", "Cloudflare"))
         self.assertNotIn(seen[-1], (AS.POLLINATIONS_ENDPOINT, AS.ZHIPU_ENDPOINT))
-        self.assertEqual(open(gate, encoding="utf-8").read().strip(), "2026-12-06")
+        gate_state = json.loads(open(gate, encoding="utf-8").read())
+        self.assertEqual(gate_state["date"], "2026-12-06")
+        self.assertIn("20-23", gate_state["used"])
 
     def test_night_hours_skips_when_day_gate_already_taken(self):
         gate = os.path.join(tempfile.mkdtemp(), "gate")
+        # 旧格式纯日期门闩：单窗口 env 下迁移为该窗口已用，仍应跳过
         with open(gate, "w", encoding="utf-8") as f:
             f.write("2026-12-06")
         fake = mock.MagicMock(return_value="不该被调用")

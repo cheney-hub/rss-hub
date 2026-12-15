@@ -19,11 +19,14 @@
   * 第二层：**智谱 GLM-4.7-Flash**（glm-4.7-flash），仅当 ZHIPU_API_KEY 或
     BIGMODEL_API_KEY 非空才调用；body 带 thinking:{"type":"disabled"}、stream:false。
   * 第三层：**Cloudflare Workers AI 免费档**（LLM_API_KEY / LLM_BASE_URL / LLM_MODEL），
-    SGT 全天放行（`AI_BRIEF_CF_HOURS` 默认 `00-23`），且受日门闩
-    `/dev/shm/rss-hub/.cf-brief-day` 约束：一天只调用一次，无论成败都写门闩；
-    放行窗口外（env 收窄时）直接保上一期且不消耗当天名额。
+    SGT 仅在中午（`11-14`）和晚上（`20-23`）两个窗口放行（`AI_BRIEF_CF_HOURS` 默认
+    `11-14,20-23`），每个窗口当天各调用一次、一天最多两次，受窗口门闩
+    `/dev/shm/rss-hub/.cf-brief-day` 约束：先写门闩再调用，无论成败该窗口都消耗一次；
+    窗口外直接保上一期且不消耗名额。门闩为 JSON `{"date": ..., "used": [...]}`，
+    线上旧格式纯日期门闩自动迁移为「第一个窗口（中午）已用」。
     2026-12-15 实测：白天 CF `@cf/meta/llama-3.1-8b-instruct-fp8-fast` 正常返回中文正文，
-    而 Pollinations 匿名 / 智谱白天 400/429 抖动，故全天放行让白天也能出简报。
+    而 Pollinations 匿名 / 智谱白天 400/429 抖动；因免费额度受限，不放全天，
+    改为中午 / 晚上各留一次兜底机会。
   * 三层全挂返回 (None, "", "")，上层保留上一期页面；
     `AI_BRIEF_USE_OPENROUTER=1` 是保留的实验链（OpenRouter 主→备→CF），默认关闭。
   * 不直连 Gemini、不接 Groq；页面显示 AI 返回的**中文摘要正文**，不是榜单。
@@ -39,7 +42,7 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 SGT = timezone(timedelta(hours=8))  # 页面所在时区；窗口两端都按它对齐
 
@@ -88,12 +91,12 @@ ZHIPU_ENDPOINT = "https://" + "open.bigmodel.cn/api/paas/v4/"
 ZHIPU_MODEL = "glm-4.7-flash"
 _ZHIPU_MAX_TOKENS = 1200
 _ZHIPU_TEMPERATURE = 0.2
-# 三层链第三层：Cloudflare 的日门闩（一天只调用一次）与放行档位（SGT 全天）。
+# 三层链第三层：Cloudflare 的窗口门闩（中午/晚上各一次）与放行档位（SGT）。
 CF_DAY_GATE = "/dev/shm/rss-hub/.cf-brief-day"
-CF_HOURS_DEFAULT = "00-23"
+CF_HOURS_DEFAULT = "11-14,20-23"
 
 PAGE_TITLE = "AI 新闻摘要 · 近四小时 RSS 新闻"
-AI_PAGE_VERSION = "1.32.5"     # 发版时随 version.py / CHANGELOG 四件套一起改
+AI_PAGE_VERSION = "1.32.6"     # 发版时随 version.py / CHANGELOG 四件套一起改
 
 SUMMARY_SYSTEM = (
     "你是一名中文新闻编辑。只依据用户给出的 RSS 新闻条目写一份中文简报，"
@@ -424,54 +427,119 @@ def _cf_gate_path() -> str:
     return os.environ.get("AI_BRIEF_CF_GATE", CF_DAY_GATE).strip() or CF_DAY_GATE
 
 
-def _cf_hours_allowed() -> bool:
-    """SGT 当前小时是否在放行窗口内；支持 `00-23` 区间与逗号分隔小时。
+def _cf_windows() -> List[str]:
+    """返回放行窗口 key 列表（生产顺序即「中午、晚上」），去空白/空项/重复项。"""
+    raw = os.environ.get("AI_BRIEF_CF_HOURS", CF_HOURS_DEFAULT)
+    keys = []
+    for part in (raw or "").split(","):
+        key = "".join(part.split())  # 连区间里的空白一并去掉，如 "11 - 14" → "11-14"
+        if key and key not in keys:
+            keys.append(key)
+    return keys
 
-    默认全天放行；若 env 收窄到夜间档等窗口，窗口外直接跳过 Cloudflare
-    且不写日门闩 —— 不消耗当天那一次额度。
+
+def _window_hours(window: str) -> Set[int]:
+    """把一个窗口 key 解析成 SGT 小时集合；支持 `11-14`、单小时与跨零点 `22-02`。"""
+    part = "".join(str(window).split())
+    if not part:
+        return set()
+    hours = set()
+    if "-" in part:
+        lo_s, hi_s = part.split("-", 1)
+        try:
+            lo, hi = int(lo_s), int(hi_s)
+        except ValueError:
+            return set()
+        if lo <= hi:
+            hours.update(range(lo, hi + 1))
+        else:  # 跨零点窗口，如 22-02
+            hours.update(range(lo, 24))
+            hours.update(range(0, hi + 1))
+    else:
+        try:
+            hours.add(int(part))
+        except ValueError:
+            return set()
+    return {h for h in hours if 0 <= h <= 23}
+
+
+def _cf_window_key(hour: Optional[int] = None) -> Optional[str]:
+    """当前（或指定）SGT 小时命中的窗口 key；未命中返回 None，支持多窗口。"""
+    current = datetime.now(SGT).hour if hour is None else int(hour)
+    for key in _cf_windows():
+        if current in _window_hours(key):
+            return key
+    return None
+
+
+def _cf_hours_allowed() -> bool:
+    """兼容旧接口：SGT 当前小时是否命中任一放行窗口。
+
+    生产默认「中午 11-14、晚上 20-23」各一次；窗口外直接跳过 Cloudflare，
+    不写门闩、不消耗任何窗口额度。区间解析（含跨零点）由 `_cf_window_key` 负责。
     """
-    raw = os.environ.get("AI_BRIEF_CF_HOURS", CF_HOURS_DEFAULT).strip()
-    if not raw:
-        return True
-    allowed = set()
-    for part in raw.split(","):
-        part = part.strip()
-        if not part:
-            continue
-        if "-" in part:
-            try:
-                lo_s, hi_s = part.split("-", 1)
-                lo, hi = int(lo_s.strip()), int(hi_s.strip())
-            except ValueError:
-                continue
-            if lo <= hi:
-                allowed.update(range(lo, hi + 1))
-            else:  # 跨零点窗口，如 22-02
-                allowed.update(range(lo, 24))
-                allowed.update(range(0, hi + 1))
-        else:
-            try:
-                allowed.add(int(part))
-            except ValueError:
-                continue
-    return datetime.now(SGT).hour in allowed
+    return _cf_window_key() is not None
 
 
 def _cf_today() -> str:
     return datetime.now(SGT).strftime("%Y-%m-%d")
 
 
-def _cf_day_locked() -> bool:
-    """门闩内容与 SGT 当天一致就跳过 Cloudflare；文件不存在视为未锁。"""
+def _cf_gate_state() -> Tuple[str, List[str]]:
+    """读门闩并返回 (日期, 当日已用窗口 key)。
+
+    新格式为 JSON `{"date": ..., "used": [...]}`；旧格式纯日期（线上 2026-12-15
+    已写过一次）自动迁移：日期为今天则视为「第一个窗口（中午）已用，晚上仍可用」，
+    日期为昨天则视为未用。此处只解析、不强制写回，真正写回发生在 `_cf_mark_window`。
+    """
     try:
         with open(_cf_gate_path(), "r", encoding="utf-8") as f:
-            return f.read().strip() == _cf_today()
-    except OSError:
+            raw = f.read().strip()
+    except (OSError, UnicodeError):
+        return "", []
+    if not raw:
+        return "", []
+    try:
+        data = json.loads(raw)
+    except (ValueError, TypeError):
+        data = None
+    if isinstance(data, dict):
+        date, used = data.get("date"), data.get("used")
+        if not isinstance(date, str) or not isinstance(used, list):
+            return "", []
+        return date, [str(k).strip() for k in used if str(k).strip()]
+    legacy = data if isinstance(data, str) else raw
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", legacy):
+        return "", []
+    if legacy != _cf_today():
+        return legacy, []
+    windows = _cf_windows()
+    return legacy, [windows[0]] if windows else []
+
+
+def _cf_window_used(key: str) -> bool:
+    """指定窗口在 SGT 当天是否已用过；key 为空或门闩异常时视为未用。"""
+    if not key:
         return False
+    date, used = _cf_gate_state()
+    return date == _cf_today() and key in used
 
 
-def _cf_mark_day() -> None:
-    """先落门闩再调用，无论成败当天都不再重试；写失败只记日志不阻塞主流程。"""
+def _cf_mark_window(key: str) -> None:
+    """先把本窗口记入门闩再调用 CF，无论成败该窗口当天都消耗一次。
+
+    保留当天其它已用窗口（中午/晚上各一次）；写失败只记日志不阻塞主流程。
+    """
+    if not key:
+        return
+    date, used = _cf_gate_state()
+    today = _cf_today()
+    if date == today:
+        if key in used:
+            return
+    else:
+        used = []  # 过期门闩（含旧格式昨日日期）重置为今日新账本
+    used.append(key)
     path = _cf_gate_path()
     d = os.path.dirname(path) or "."
     fd = -1
@@ -479,7 +547,7 @@ def _cf_mark_day() -> None:
     try:
         fd, tmp = tempfile.mkstemp(dir=d, prefix=".cf-brief-day-", suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(_cf_today())
+            f.write(json.dumps({"date": today, "used": used}, ensure_ascii=False))
         os.replace(tmp, path)
     except Exception as exc:
         if fd >= 0:
@@ -492,24 +560,38 @@ def _cf_mark_day() -> None:
                 os.unlink(tmp)
             except OSError:
                 pass
-        _log("摘要通道：Cloudflare 日门闩写入失败（%s），不阻塞主流程" % exc)
+        _log("摘要通道：Cloudflare 窗口门闩写入失败（%s），不阻塞主流程" % exc)
+
+
+def _cf_day_locked() -> bool:
+    """兼容旧接口：当前小时命中的窗口当天是否已用过；窗口外返回 False。"""
+    key = _cf_window_key()
+    return _cf_window_used(key) if key else False
+
+
+def _cf_mark_day() -> None:
+    """兼容旧接口：把当前小时命中的窗口记入门闩；窗口外什么都不做。"""
+    key = _cf_window_key()
+    if key:
+        _cf_mark_window(key)
 
 
 def _call_cloudflare_once(prompt: str) -> Optional[Tuple[str, str, str]]:
-    """三层链末层：默认全天放行（00-23），且受日门闩约束一天只调一次、不换路。"""
-    if not _cf_hours_allowed():
-        _log("摘要通道：不在 CF 放行档位，跳过 Cloudflare，保上一期（AI_BRIEF_CF_HOURS）")
+    """三层链末层：中午/晚上各一次、一天最多两次，窗口外不消耗额度、不换路。"""
+    wkey = _cf_window_key()
+    if not wkey:
+        _log("摘要通道：不在 CF 放行窗口（%s），跳过，保上一期"
+             % "/".join(_cf_windows()))
         return None
-    if _cf_day_locked():
-        _log("摘要通道：当天已调用过 Cloudflare，保上一期（日门闩 %s）"
-             % _cf_gate_path())
+    if _cf_window_used(wkey):
+        _log("摘要通道：该窗口当天已用过 Cloudflare，保上一期（窗口 %s）" % wkey)
         return None
     cf_key = os.environ.get("LLM_API_KEY", "").strip()
     if not cf_key:
-        # 缺 key 根本没发起调用，不消耗当天名额（补上 key 后仍可试一次）
+        # 缺 key 根本没发起调用，不消耗该窗口额度（补上 key 后仍可试一次）
         _log("摘要通道：缺少 LLM_API_KEY，Cloudflare 不可用")
         return None
-    _cf_mark_day()
+    _cf_mark_window(wkey)
     cf_model = os.environ.get("LLM_MODEL", "@cf/meta/llama-3.1-8b-instruct-fp8-fast")
     cf_base = os.environ.get(
         "LLM_BASE_URL",
@@ -520,8 +602,8 @@ def _call_cloudflare_once(prompt: str) -> Optional[Tuple[str, str, str]]:
                                prompt, temperature=_SUMMARY_TEMPERATURE)
         text = clean_summary(raw)
         if text:
-            _log("摘要通道：Cloudflare Workers AI（模型 %s，末层兜底，当日单次）"
-                 % cf_model)
+            _log("摘要通道：Cloudflare Workers AI（模型 %s，窗口 %s，当天该窗口一次）"
+                 % (cf_model, wkey))
             return text, cf_model, "Cloudflare"
         _log("摘要通道：Cloudflare 返回空正文，保留上一期页面（不重试）")
     except Exception as exc:
@@ -532,7 +614,7 @@ def _call_cloudflare_once(prompt: str) -> Optional[Tuple[str, str, str]]:
 def _generate_openrouter_experimental(prompt: str, retries: int, delay: int,
                                       openrouter_model: Optional[str]
                                       ) -> Tuple[Optional[str], str, str]:
-    """保留的 P1 实验链：OpenRouter 主→备模型 → Cloudflare（同样受日门闩）。"""
+    """保留的 P1 实验链：OpenRouter 主→备模型 → Cloudflare（同受双窗口门闩约束）。"""
     _log("摘要通道：AI_BRIEF_USE_OPENROUTER=1，启用实验 OpenRouter 链（不建议生产）")
     or_model = (openrouter_model or "").strip() or OPENROUTER_MODEL
     or_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
@@ -565,7 +647,7 @@ def generate_summary(prompt: str, retries: int = 2, delay: int = 2,
     """取摘要，返回 (正文, 模型名, 通道名)；失败返回 (None, "", "")。
 
     生产默认三层链：Pollinations（匿名或可选 key 平台）→ 智谱 GLM（有 key 才走）
-    → Cloudflare（日门闩一天一次）→ 全挂由上层保上一期。
+    → Cloudflare（中午/晚上双窗口各一次，一天最多两次）→ 全挂由上层保上一期。
     `AI_BRIEF_USE_OPENROUTER=1` 时改走保留的 OpenRouter 实验链，默认关闭。
     `openrouter_model` 仅实验链使用；前四个位置参数与老调用一致。
     """

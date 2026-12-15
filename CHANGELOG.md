@@ -6,6 +6,14 @@
 每次改动都在这里记一条。**改排版必须重跑 `tools/golden_snapshot.py --write` 更新行为基线**，
 并把「改了什么、为什么」写在这份文件里——否则下次没人知道基线是被谁动的。
 
+## [1.32.6] - 2026-12-15
+
+### **P2** AI 简报 Cloudflare 改为中午/晚上双窗口兜底，一天最多两次
+
+- Cloudflare 免费档额度有限（10,000 Neurons/天），v1.32.5 的「全天放行 + 一天一次」让白天每次三层全挂都可能吃掉当天唯一一次机会。按用户拍板改为 SGT **中午 `11-14`、晚上 `20-23` 各一次、一天最多两次**：`AI_BRIEF_CF_HOURS` 与代码回退值 `CF_HOURS_DEFAULT` 同步改为 `11-14,20-23`（含端点）；同一窗口当天不重复调用，窗口外直接保上一期且不消耗额度，缺 `LLM_API_KEY` 也不消耗。不做全天放行的原因就是免费额度约束——把两次机会固定分配到白天/夜晚两个高峰，其余时段保留原文案。
+- 门闩从纯日期升级为 JSON：`{"date": "YYYY-MM-DD", "used": ["11-14", ...]}`，路径 `/dev/shm/rss-hub/.cf-brief-day` 不变。`_cf_windows()` / `_cf_window_key()` 负责多窗口（含跨零点 `22-02`）解析；`_cf_gate_state()` 兼容旧格式：线上今天 16:29 已写入的纯日期 `2026-12-15` 自动迁移为「第一个窗口（中午）已用、晚上仍可用一次」，今天合计最多两次；过期日期视为未用。`_cf_mark_window()` 原子写回并保留当天其它窗口，`_cf_day_locked()` / `_cf_mark_day()` / `_cf_hours_allowed()` 作为兼容包装保留，历史调用不破。2026-12-15 白天 CF `@cf/meta/llama-3.1-8b-instruct-fp8-fast` 实测可用（Pollinations / 智谱白天 400/429 抖动），所以两个窗口都留了 CF 兜底，只是不再全天放行。
+- 这是修订号变更：Pollinations 重试、智谱、OpenRouter 实验链、热点榜、accum、serve 缓存、`hot_render.PAGE_VERSION` 零改动；`tests/golden.txt` 不重生成。新增 `tests/test_ai_brief_cf_windows.py` 守双窗口/迁移/跨零点，`test_ai_brief.py` 只改断言与注释（不新增用例，行数仍在硬线内）。发版五件套 + `AI_PAGE_VERSION` + 四页脚 + `feed.xml` generator 同步 1.32.6，五条门禁全绿。
+
 ## [1.32.5] - 2026-12-15
 
 ### **P2** AI 简报 Cloudflare 全天放行，白天前两层全挂也能出简报
