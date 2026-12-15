@@ -11,11 +11,12 @@
 """
 import difflib
 import hashlib
+import math
 import os
 import xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import ai_digest as AD
 import ai_summary as AS
@@ -30,6 +31,34 @@ _PUNCT = "，。、；：？！“”‘’（）《》〈〉【】…—·「�
          " \t\r\n"
 STOPWORDS = frozenset(_STOP_WORDS) | frozenset(_PUNCT)
 _STOP_ORDERED = sorted(STOPWORDS, key=len, reverse=True)
+
+# 事件名短语：只去首尾虚词残字，中间实词与数字/字母整体保留。
+_LABEL_PREFIXES = (
+    "记者报道", "记者", "报道称", "报道", "表示", "指出", "消息", "获悉",
+    "最新", "独家", "快讯", "视频", "上午", "下午", "今天", "昨日",
+)
+_LEADING_PARTICLES = frozenset("的了之乎者也矣焉哉而且则即亦又并等这其该於于")
+_TRAILING_PARTICLES = frozenset(
+    "的了之乎者也矣焉哉而且则即亦又并等这其该於于及将被从为对在与更最")
+_PROTECTED_TAILS = frozenset((
+    "触及", "涉及", "波及", "针对", "面对", "应对", "现在", "存在",
+    "成为", "作为", "认为", "称为", "参与", "给予", "总和", "缓和",
+    "关于", "对于", "在于", "鉴于", "趋于", "易于", "难以", "处于",
+    "位于", "属于", "等于", "基于", "由于", "见于", "利于", "助于",
+))
+_WORD_CHARS = frozenset(
+    "0123456789.%％abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_")
+# 常见双字词/内部搭配：只用于识别半截词边界（首/尾），不做完整分词。
+_CN_WORD_PAIRS = frozenset((
+    "算力", "供给", "能力", "发布", "提升", "我国", "节点", "超节", "国产",
+    "全国", "一代", "新型", "军国", "主义", "势力", "不择", "手段", "右翼",
+    "日本", "国防", "经济", "运行", "总体", "平稳", "态势", "明显", "月份",
+    "黄金", "现货", "向上", "触及", "美元", "盎司", "日内", "涨幅", "历史",
+    "年度", "电影", "票房", "总票", "创新", "新高", "消费", "新一",
+))
+_WORD_START_CHARS = frozenset(pair[0] for pair in _CN_WORD_PAIRS)
+_LABEL_MIN_LEN = 6
+_LABEL_MAX_LEN = 16
 
 
 def load_config() -> Dict[str, Any]:
@@ -94,6 +123,108 @@ def counter_for(members: List[Dict[str, Any]]) -> Counter:
     for item in members:
         counter.update(ngrams(item.get("title", "")))
     return counter
+
+
+def _normalize_for_label(title: str) -> str:
+    """事件名归一：去空白标点与套话前缀，保留实词、数字、字母的连续串。"""
+    text = AD._norm_title(title if isinstance(title, str) else "")
+    text = "".join(ch for ch in text if ch not in _PUNCT)
+    changed = True
+    while changed and text:
+        changed = False
+        for prefix in _LABEL_PREFIXES:
+            if text.startswith(prefix) and len(text) > len(prefix):
+                text = text[len(prefix):]
+                changed = True
+                break
+    return text
+
+
+def _is_word_char(ch: str) -> bool:
+    """数字/小数点/百分号/字母认作整体，切分时不能从中间断开。"""
+    return ch.isdigit() or ch in _WORD_CHARS
+
+
+def _common_substrings(members: List[Dict[str, Any]],
+                       min_cover_ratio: float = 0.5) -> List[Tuple[str, float]]:
+    """至少覆盖 min_cover_ratio 成员的连续子串及其覆盖度（出现顺序稳定）。"""
+    titles = [_normalize_for_label(it.get("title", "")) for it in members]
+    titles = [t for t in titles if t]
+    total = len(members)
+    if not titles or total == 0:
+        return []
+    need = min(total, max(1, int(math.ceil(total * min_cover_ratio))))
+    shortest = min(titles, key=len)
+    others = list(titles)
+    others.remove(shortest)
+    out: Dict[str, float] = {}
+    size = len(shortest)
+    # 以最短标题为种子：只在词/数字边界起止，避免「026」这类半截数字候选。
+    for start in range(size):
+        if start and (
+                (_is_word_char(shortest[start - 1])
+                 and _is_word_char(shortest[start]))
+                or shortest[start - 1] + shortest[start] in _CN_WORD_PAIRS):
+            continue
+        for end in range(start + 2, size + 1):
+            if end < size and _is_word_char(shortest[end - 1]) \
+                    and _is_word_char(shortest[end]):
+                continue
+            cand = shortest[start:end]
+            hits = 1 + sum(1 for other in others if cand in other)
+            if hits >= need and cand not in out:
+                out[cand] = hits / float(total)
+    return [(text, ratio) for text, ratio in out.items()]
+
+
+def _trim_edges(text: str) -> str:
+    """去掉首尾虚词残字；「触及」「成为」这类实词结尾不拆。"""
+    while text and text[0] in _LEADING_PARTICLES:
+        text = text[1:]
+    while text:
+        if text[-1] not in _TRAILING_PARTICLES:
+            break
+        if len(text) >= 2 and text[-2:] in _PROTECTED_TAILS:
+            break
+        text = text[:-1]
+    return text
+
+
+def _semantic_cut(text: str, limit: int) -> int:
+    """取不切断数字/字母串的截点，优先虚词或词性切换处。"""
+    cut = limit
+    for i in range(2, limit + 1):
+        if (text[i] in _LEADING_PARTICLES
+                or text[i - 1] in _TRAILING_PARTICLES
+                or _is_word_char(text[i]) != _is_word_char(text[i - 1])):
+            cut = i
+    if cut < len(text) and cut > 0 and _is_word_char(text[cut - 1]) \
+            and _is_word_char(text[cut]):
+        while cut > 0 and _is_word_char(text[cut - 1]):
+            cut -= 1
+    # 中文词尾保护：切口把「算力 / 发布」这类词劈成两半时，退到词首再截。
+    while cut > 0 and cut < len(text) \
+            and text[cut - 1] + text[cut] in _CN_WORD_PAIRS:
+        cut -= 1
+    return max(0, cut)
+
+
+def _backoff_half_word(text: str) -> str:
+    """末尾单字若是常见词首且前两字不成词，退回完整词尾（如「…我国算」）。"""
+    while len(text) >= 3 and text[-1] in _WORD_START_CHARS:
+        if text[-2:] in _CN_WORD_PAIRS:
+            break
+        text = text[:-1]
+    return text
+
+
+def _trim_label(text: str, max_len: int = 16) -> str:
+    """修剪成完整短语：去虚词残字、数字整体保护、中文词尾保护、语义截断。"""
+    out = _trim_edges(text)
+    if len(out) > max_len:
+        out = _trim_edges(out[:_semantic_cut(out, max_len)])
+    out = _backoff_half_word(out)
+    return out if len(out) >= 2 else ""
 
 
 def _child_text(node: ET.Element, tag: str) -> str:
@@ -212,7 +343,20 @@ def latest_of(members: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 def label_for(members: List[Dict[str, Any]],
               counter: Optional[Counter] = None) -> str:
-    """事件名：取频次最高且覆盖 ≥50% 成员的 gram；否则用最新标题截 24 字。"""
+    """事件名：优先共有连续短语（6-16 字），无合规候选时回退词频 gram。"""
+    phrases: List[Tuple[float, bool, bool, int, int, str]] = []
+    titles = [_normalize_for_label(it.get("title", "")) for it in members]
+    for index, (text, cover) in enumerate(_common_substrings(members)):
+        phrase = _trim_label(text)
+        if _LABEL_MIN_LEN <= len(phrase) <= _LABEL_MAX_LEN:
+            # 未硬截优先、标题前缀优先，其次才比长度与原序。
+            is_prefix = any(t.startswith(text) for t in titles if t)
+            phrases.append((-cover, len(text) > len(phrase),
+                            not is_prefix, -len(phrase), index, phrase))
+    if phrases:
+        phrases.sort()
+        return phrases[0][5]
+    # 回退保持旧口径：counter 只在无合规短语时启用，兼容调用方与既有测试。
     freq = counter if counter is not None else counter_for(members)
     floor = len(members) / 2.0
     ranked = sorted(freq.items(), key=lambda kv: (-kv[1], -len(kv[0]), kv[0]))
