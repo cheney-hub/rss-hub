@@ -86,9 +86,14 @@ def _slots(tpl):
 
 
 def _index_guide():
-    """首页那张浏览指引卡：从卡片起点切到下一张卡，避免嵌套 div 截断。"""
+    """首页那张浏览指引卡：从卡片起点切到紧随其后的 gaze 卡，避免嵌套 div 截断。
+
+    旧切片一直切到 pros 卡，把 gaze 卡连同它的链接行也吞进来；v1.33.3 起 gaze 卡
+    链接行恢复「AI 目光」（ai-digest.html），于是「指引位不含旧页」的断言会误报。
+    这里按真实卡片边界切，断言才只检查指引卡（2026-12-18）。
+    """
     text = _read("index.html")
-    return text.split('<div class="card guide">', 1)[1].split('<div class="card pros">', 1)[0]
+    return text.split('<div class="card guide">', 1)[1].split('<div class="card gaze"', 1)[0]
 
 
 class TestStaticPages(unittest.TestCase):
@@ -101,7 +106,7 @@ class TestStaticPages(unittest.TestCase):
                        "./hot-topics.html", "./board.html", "./screen.html",
                        "./subscribe.html"):
             self.assertIn('href="%s"' % target, guide, target)
-        # 站内露出统一到近 4 小时简报，旧 ai-digest 不再占用指引位
+        # 指引卡仍只列摘要/热点榜；AI 目光自 v1.33.3 起在 gaze 卡链接行露出，不占指引位
         self.assertNotIn("ai-digest.html", guide)
         self.assertIn('href="%s"' % KINDLE_URL, guide)
         # 链接加粗 + 强调色突出，但沿用既有 token 与下划线，不引入新样式（1.32.3）

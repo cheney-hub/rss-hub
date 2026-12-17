@@ -1,6 +1,6 @@
 # rss-hub · RSS 聚合头条
 
-> 当前版本 **v1.33.2**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
+> 当前版本 **v1.33.3**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
 >
 > **专为 [Dot (Quote/0)](https://dot.mindreset.tech/docs/quote_0) 墨水屏设备开发**——
 > 一款基于 ESP32-C3 的 2.13 寸黑白墨水屏桌面设备。输出按它的真实显示链路做过专门适配：
@@ -470,7 +470,9 @@ key 只在 `/home/user/site/zhipu.env`、`/home/user/site/pollinations.env`、`/
 | `AI_RADAR_HEAT_HALF_LIFE_HOURS` | `12` | 热度半衰期小时数：`篇数 × 来源数 × 0.5^(age/12)` |
 | `ZHIPU_API_KEY` | 空（由 `zhipu.env` 注入） | 可选备用通道，缺 key 只走匿名通道，再失败退关键词 |
 
-**趋势与首页露出（v1.33.2）**：每次榜单额外写 `ai-radar-trend.json`（同目录 tmpfs，最多 4 档、不写 SD、不调 AI），热点页显示「新增 / 升温 / 回落 / 持续」与近档报道数；重启即清空重新累计，页面已注明不保存长期历史。首页首屏「AI 新闻摘要」卡片取 `top_topics` 前 3 并统一指向 `ai-brief.html`，旧 `ai-digest.html` 保留 URL 但不再露出。
+**趋势与首页露出（v1.33.2）**：每次榜单额外写 `ai-radar-trend.json`（同目录 tmpfs，最多 4 档、不写 SD、不调 AI），热点页显示「新增 / 升温 / 回落 / 持续」与近档报道数；重启即清空重新累计，页面已注明不保存长期历史。首页首屏「AI 新闻摘要」卡片取 `top_topics` 前 3 并统一指向 `ai-brief.html`，旧 `ai-digest.html`（AI 目光）保留 URL 但不再露出。
+
+**导航露出（v1.33.3）**：`ai-digest.html`（AI 目光）入口重新加回 `reader.html` 顶部导航与首页卡片链接行，与 AI 新闻摘要、热点榜并列；卡片标题「AI 新闻摘要 · 近 4 小时」保持不变。
 
 热点榜**不读任何按天计次的一次性门闩**，也零 Cloudflare：每小时跑的任务若吃掉
 简报的当天名额，夜间版就没得用了。产物 `ai-radar.json` 由静态页
