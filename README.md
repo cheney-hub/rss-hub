@@ -1,6 +1,6 @@
 # rss-hub · RSS 聚合头条
 
-> 当前版本 **v1.33.1**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
+> 当前版本 **v1.33.2**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
 >
 > **专为 [Dot (Quote/0)](https://dot.mindreset.tech/docs/quote_0) 墨水屏设备开发**——
 > 一款基于 ESP32-C3 的 2.13 寸黑白墨水屏桌面设备。输出按它的真实显示链路做过专门适配：
@@ -441,7 +441,7 @@ python3 build_feed.py
 热点榜每小时的 AI 归并与简报共用同一条链。全挂 / 空正文 / 条目不足则**保留上一期页面、退出码 0**。
 - **模型周更**：`ai-model-refresh.timer` 每周日 03:20 SGT 跑 `Pi/model_probe.py`，从智谱官方免费页 / 模型列表、OpenRouter `:free`、Pollinations `/models` 发现候选，用小 prompt 实测并写 `/var/lib/rss-hub-models/ai-models.json`（StateDirectory 持久盘）。生产只读该文件；缺失 / 损坏 / 超过 10 天未更新就回退静态默认，与 v1.32.9 行为逐字节一致。巡检同样在代码内：`model_probe.py --check` 作为周任务的 `ExecStartPost` 运行，核对注册表新鲜度、三个生产服务的 `AI_MODEL_REGISTRY` 指向、页面版本 / 热点模式 / CF 门闩，结论写进 `weekly-check.json`，不依赖外部自动化。
 - **额度不假设相同**：每条模型记录 HTTP 码、延迟、`finish_reason` 与响应头剩余额度；429 标 `rate_limited` 并冷却两小时，硬 400 标 `disabled`，空正文不进 active。生产调用结果也回写注册表，简报与热点榜共享冷却状态。
-- **CF 双窗口兜底**：`AI_BRIEF_CF_HOURS` 默认 `11-14,20-23`（SGT，含端点），由 `AI_BRIEF_CF_GATE` 窗口门闩守住（同一窗口当天一次，旧纯日期门闩自动迁移；v1.33.1 起检查+占用在独立 `.lock` 文件的 flock 临界区内，并发不会双花）。窗口外跳过 CF、保上一期且不消耗额度。简报页内嵌生成时间，超过 8 小时由浏览器提示可能已过期。
+- **CF 双窗口兜底**：`AI_BRIEF_CF_HOURS` 默认 `11-14,20-23`（SGT，含端点），由 `AI_BRIEF_CF_GATE` 窗口门闩守住（同一窗口当天一次，旧纯日期门闩自动迁移；检查+占用在独立 `.lock` 文件的 flock 临界区内，并发不会双花）。窗口外跳过 CF、保上一期且不消耗额度。简报页内嵌生成时间，超过 8 小时由浏览器提示可能已过期。
 - **新平台非免费 / 实验链**：Pollinations 新平台按量计费、`POLLINATIONS_USE_KEY=0` 默认关闭；`AI_BRIEF_USE_OPENROUTER=1` 是保留的旧实验链，默认关闭，不要与动态免费层混为一谈。
 key 只在 `/home/user/site/zhipu.env`、`/home/user/site/pollinations.env`、`/home/user/site/llm.env`、`/home/user/site/openrouter.env`，均权限 600、不进仓库；日志不打印 key。
 排障看 `journalctl -u ai-brief.service -u hot-topics.service -u ai-model-refresh.service`；上游改名直接改注册表或跑一次探测，不必改代码。
@@ -470,7 +470,7 @@ key 只在 `/home/user/site/zhipu.env`、`/home/user/site/pollinations.env`、`/
 | `AI_RADAR_HEAT_HALF_LIFE_HOURS` | `12` | 热度半衰期小时数：`篇数 × 来源数 × 0.5^(age/12)` |
 | `ZHIPU_API_KEY` | 空（由 `zhipu.env` 注入） | 可选备用通道，缺 key 只走匿名通道，再失败退关键词 |
 
-**趋势与首页露出（v1.33.1）**：每次榜单额外写 `ai-radar-trend.json`（同目录 tmpfs，最多 4 档、不写 SD、不调 AI），热点页显示「新增 / 升温 / 回落 / 持续」与近档报道数；重启即清空重新累计，页面已注明不保存长期历史。首页首屏「AI 目光」卡片取 `top_topics` 前 3 并统一指向 `ai-brief.html`，旧 `ai-digest.html` 保留 URL 但不再露出。
+**趋势与首页露出（v1.33.2）**：每次榜单额外写 `ai-radar-trend.json`（同目录 tmpfs，最多 4 档、不写 SD、不调 AI），热点页显示「新增 / 升温 / 回落 / 持续」与近档报道数；重启即清空重新累计，页面已注明不保存长期历史。首页首屏「AI 新闻摘要」卡片取 `top_topics` 前 3 并统一指向 `ai-brief.html`，旧 `ai-digest.html` 保留 URL 但不再露出。
 
 热点榜**不读任何按天计次的一次性门闩**，也零 Cloudflare：每小时跑的任务若吃掉
 简报的当天名额，夜间版就没得用了。产物 `ai-radar.json` 由静态页

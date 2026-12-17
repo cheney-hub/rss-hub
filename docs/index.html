@@ -106,7 +106,7 @@
   </div>
 
   <div class="card gaze" id="gaze-card">
-    <b>AI 目光 · 近 4 小时</b>
+    <b>AI 新闻摘要 · 近 4 小时</b>
     <div class="meta" id="gaze-window">热点与摘要一屏速览</div>
     <ul class="gaze-topics" id="gaze-list"><li class="meta">正在载入今日热点…</li></ul>
     <div class="meta gaze-links">
@@ -185,7 +185,7 @@
     <a href="./board.html">RSS 看板实时图</a> ·
     <a href="./subscribe.html">用 iPhone 订阅</a> ·
     <a href="https://github.com/cheney-hub/rss-hub">源码仓库</a>
-    <div style="margin-top:6px">rss-hub v1.33.1 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
+    <div style="margin-top:6px">rss-hub v1.33.2 · 版本历史见 <a href="https://github.com/cheney-hub/rss-hub/blob/main/CHANGELOG.md">CHANGELOG</a></div>
   </div>
 </div>
 
@@ -208,7 +208,7 @@ function fmt(d){
   return (d.getMonth()+1) + '/' + d.getDate();
 }
 
-/* 首页 AI 目光：只取热点榜 top3，全部用 textContent 建节点（标题来自第三方）。 */
+/* 首页摘要卡片的热点区：只取热点榜 top3，全部用 textContent 建节点（标题来自第三方）。 */
 function gazeTopicUrl(topic){
   const samples = (topic && Array.isArray(topic.samples)) ? topic.samples : [];
   for(const s of samples){

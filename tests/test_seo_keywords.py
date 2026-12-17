@@ -101,7 +101,7 @@ class TestStaticPages(unittest.TestCase):
                        "./hot-topics.html", "./board.html", "./screen.html",
                        "./subscribe.html"):
             self.assertIn('href="%s"' % target, guide, target)
-        # AI 目光统一到近 4 小时简报，旧 ai-digest 不再占用指引位（1.33.1）
+        # 站内露出统一到近 4 小时简报，旧 ai-digest 不再占用指引位
         self.assertNotIn("ai-digest.html", guide)
         self.assertIn('href="%s"' % KINDLE_URL, guide)
         # 链接加粗 + 强调色突出，但沿用既有 token 与下划线，不引入新样式（1.32.3）
