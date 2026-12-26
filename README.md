@@ -1,6 +1,6 @@
 # rss-hub · RSS 聚合头条
 
-> 当前版本 **v1.33.3**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
+> 当前版本 **v1.34.0**（版本历史见 [CHANGELOG.md](CHANGELOG.md)）
 >
 > **专为 [Dot (Quote/0)](https://dot.mindreset.tech/docs/quote_0) 墨水屏设备开发**——
 > 一款基于 ESP32-C3 的 2.13 寸黑白墨水屏桌面设备。输出按它的真实显示链路做过专门适配：
@@ -147,7 +147,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── audit_source_dates.py   # 源时间戳体检：逐个源量它的发布时间能不能信
 │   ├── gate_contracts.py        # 跨文件契约：版本 / workflow 调参 / timer 节拍 / 用例数 ↔ 文档 / 快照目录
 │   └── sim_rotate.py            # 24 小时轮播仿真（新鲜度 / 覆盖率 / 名次 / 落后片数）
-├── tests/                   # 848 个用例，零依赖、不联网（数量由门禁核对，别手改）
+├── tests/                   # 871 个用例，零依赖、不联网（数量由门禁核对，别手改）
 │   ├── test_arrival.py      #   27 例：时间不可信的排序修正（失真源 + 无源时间 + 未来时间三类，谁算「首次见到」、记忆链不断、污染首见丢弃）
 │   ├── test_audit_source_dates.py # 14 例：源时间戳体检判据（共用时钟 / 逐条改时间 / 未来时间 / 时钟偏差容忍）
 │   ├── test_core.py         #   59 例：抓取与序列化的核心行为（清洗、去重、解析、轮播稳态、workflow 参数契约）
@@ -166,12 +166,13 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── test_golden.py       #    1 例：渲染输出与 golden.txt 按行比对（换行已归一）
 │   ├── test_pi_serve.py     #   82 例：静态服务（穿越、白名单、Host、限流、响应缓存、304、CORS、beacon、GTM 注入、差异化缓存、gzip 压缩与结果缓存、HSTS、security.txt）
 │   ├── test_journal_snapshot.py # 16 例：每日日志快照（落盘位置、只留 3 份、按文件名清理、原子写、24h 窗口）
-│   ├── test_ai_brief.py    #  66 例：独立新增的近 4 小时中文简报页（date_raw 窗口过滤含跨零点/未来时间/过期/坏日期/100 条上限、摘要提示词只给编号+来源+短摘要且不要求 JSON、生产三层链 Pollinations Classic 匿名→智谱 GLM（有 key 才走）→Cloudflare 兜底（中午/晚上双窗口各一次、JSON 门闩兼容旧格式，显式单窗口回归用例保留）、402/503 退避重试、新平台 POLLINATIONS_USE_KEY=1 + POLLINATIONS_API_KEY 开关与缺 key 退回匿名、智谱 thinking:{"type":"disabled"} 请求体、CF 失败保上一期、正文清洗去围栏与 Markdown 标记、HTML 转义与段落渲染、页面元信息含窗口/条目数/通道/模型/版本与新 canonical、三层全挂或空摘要保留上一期、条目不足不硬凑、指纹未变跳过/陈旧重算、占位页、跨零点日志、temperature 默认不传/显式可选且 CF 保留）
+│   ├── test_ai_brief.py    #  66 例：独立新增的近 4 小时中文简报页（date_raw 窗口过滤含跨零点/未来时间/过期/坏日期/100 条上限、摘要提示词只给编号+来源+短摘要且不要求 JSON、生产链 Kilo 匿名第 0 层（关停用例保留原四层断言）→Pollinations Classic 匿名→智谱 GLM（有 key 才走）→Cloudflare 兜底（中午/晚上双窗口各一次、JSON 门闩兼容旧格式，显式单窗口回归用例保留）、402/503 退避重试、新平台 POLLINATIONS_USE_KEY=1 + POLLINATIONS_API_KEY 开关与缺 key 退回匿名、智谱 thinking:{"type":"disabled"} 请求体、CF 失败保上一期、正文清洗去围栏与 Markdown 标记、HTML 转义与段落渲染、页面元信息含窗口/条目数/通道/模型/版本与新 canonical、全挂或空摘要保留上一期、条目不足不硬凑、指纹未变跳过/陈旧重算、占位页、跨零点日志、temperature 默认不传/显式可选且 CF 保留）
 │   ├── test_ai_brief_cf_windows.py # 20 例：CF 双窗口兜底（中午 11-14 / 晚上 20-23 命中与窗口外、同窗口当天一次/一天最多两次、JSON 门闩写回与旧纯日期迁移、过期门闩重置、缺 key/调用失败不重试、跨零点 22-02 回归、兼容包装；自带 setUpModule）
 │   ├── test_ai_brief_openrouter.py # 11 例：从 test_ai_brief.py 拆出的 OpenRouter 实验链（请求体与模型/Referer 头、主备模型切换、429/空 content 换备、主备全挂退 Cloudflare、main 实验开关降级；自带 setUpModule 放开 CF 单窗口门闩，单跑不依赖时钟）
-│   ├── test_free_ai_capacity.py #  8 例：免费算力通道（智谱 4.5→4-flash→4.7 默认顺序与 env 整链/首选覆盖、429 换下一模型、全链失败才降级、成功不碰 CF 门闩、Pollinations 硬 400 不重试而 402 仍退避、热点榜第二免费模型恢复 AI 模式）
+│   ├── test_kilo_anonymous.py # 22 例：Kilo 匿名第 0 层与周探测修正（anonymous 不带鉴权头、第 0 层成功三元组、401/429/空/超时/AI_BRIEF_KILO=0 时原四层顺序与次数不变且 CF 门闩零消耗、推广残留清洗、provider 统计隔离、热点雷达 JSON 模式与 parse_radar_json 同门槛、PROBE_MAX_TOKENS/600s 预算/reasoning/truncated 判废优先级、黑名单与噪声过滤、注册表模型名真源一致）
+│   ├── test_free_ai_capacity.py #  8 例：免费算力通道（智谱 4.5→4-flash-250414→4-flash→4.7 默认顺序与 env 整链/首选覆盖、429 换下一模型、全链失败才降级、成功不碰 CF 门闩、Pollinations 硬 400 不重试而 402 仍退避、热点榜第二免费模型恢复 AI 模式）
 │   ├── test_ai_model_registry.py # 12 例：模型周更注册表（缺失/损坏/schema 不符/过期回退静态链、评分排序、冷却跳过与到期恢复、成功回写不改 generated_at、429 冷却、新模型创建、缺目录安全失败）
-│   ├── test_model_probe.py # 14 例：每周模型探测（智谱免费页/模型列表与 OpenRouter :free 发现、空正文/429/严格 JSON 三态、额度响应头、请求口径、注册表汇总、代码内巡检报告与 dry-run 不落盘）
+│   ├── test_model_probe.py # 15 例：每周模型探测（智谱免费基线/黑名单与 OpenRouter :free 噪声过滤、reasoning/truncated/空正文/429/严格 JSON 判废、额度响应头、请求口径、注册表汇总、代码内巡检报告与 dry-run 不落盘）
 │   ├── test_ai_radar_trend.py #  2 例：热点趋势快照（最近 4 档轻量快照、tmpfs 不写 SD、上限截断、写失败不影响榜单）
 │   ├── test_ai_digest.py   #  66 例：AI 重点页（feed 解析、提示词按后端区分对象/数组且要求回显选中标题、模型按标题回显映射（简繁归一/空格漂移容错/相似度兜底救轻微改写/idx 兜底/同条去重/改写过线即丢）、理由抄任何标题即判无效、≤10字精华渲染端硬截断、简繁对照表格式自检、时间统一新加坡时间、_keep_top 截断、当日滚动池 token 预算送选（预算内全收/超预算只留最新前缀/预算极小至少 1 条/main 按 550 预算只送 1 条且页面候选数同步）、语义近似去重（精确折叠/保留最新/阈值可调/main 集成折叠后送 AI）、JSON 截断容错（raw_decode 救回完整对象/围栏截断/无完整对象仍抛错/_extract 截断改走抢救/parse_response 直接容错原始串）、坏数值 env 不崩 import（subprocess 走真实启动路径）、渲染（文案报候选池尺寸而非结果数）、候选池指纹跳过未变源、自 canonical、无交叉链接、Gemini/OpenAI 请求构造、JSON 抠取健壮化含模型自选键名兜底、Gemini/OpenAI 两后端兜底、调用重试（一次失败二次成功真生成/两次都失败保上一期/key 预判日志如实）、AI 返回空仍保留上一期且 rc=0）
 │   ├── test_accum_update.py #    7 例：当日滚动池持续维护（首次合并装全量/幂等无重复/上限截断/零点重置丢弃旧池/空 feed 不写不崩/上限=0 即不限/不限时跨节拍持续增长）
@@ -433,13 +434,14 @@ python3 build_feed.py
 
 ## 免费资源类型与维护方式（简述）
 
-1.27.0 新增的 AI 摘要页（`moreaix.com/rss/ai-brief.html`，每 4 小时整点）走**周更注册表驱动的生产链**（v1.33.0）：
+1.27.0 新增的 AI 摘要页（`moreaix.com/rss/ai-brief.html`，每 4 小时整点）走**周更注册表驱动的生产链**（v1.34.0）：
+⓪ **Kilo 匿名免费网关**（`AI_BRIEF_KILO=1` 默认开、设 `0` 一键关停；完全不带 Authorization / HTTP-Referer / X-Title，明确模型 `upstage/solar-mini-4-5-free` 由注册表 `kilo` 段覆盖；失败无重试、不碰 CF 门闩）→
 ① **Pollinations Classic 匿名**（硬 400 不重试，一次失败立即降级；模型可由注册表顶替）→
 ② **动态 OpenRouter 免费档**（仅注册表有可用 `:free` 模型且有 key 才走，最多 3 个，不碰 CF 额度）→
-③ **智谱免费模型链**（env 未覆盖时按注册表评分排序，静态兜底 `glm-4.5-flash` → `glm-4-flash` → `glm-4.7-flash`；429 / 空正文换下一个）→
+③ **智谱免费模型链**（env 未覆盖时按注册表评分排序，静态兜底 `glm-4.5-flash` → `glm-4-flash-250414` → `glm-4-flash` → `glm-4.7-flash`；429 / 空正文换下一个）→
 ④ **Cloudflare Workers AI 兜底**（10,000 Neurons/天，中午 / 晚上双窗口各一次、一天最多两次）。
-热点榜每小时的 AI 归并与简报共用同一条链。全挂 / 空正文 / 条目不足则**保留上一期页面、退出码 0**。
-- **模型周更**：`ai-model-refresh.timer` 每周日 03:20 SGT 跑 `Pi/model_probe.py`，从智谱官方免费页 / 模型列表、OpenRouter `:free`、Pollinations `/models` 发现候选，用小 prompt 实测并写 `/var/lib/rss-hub-models/ai-models.json`（StateDirectory 持久盘）。生产只读该文件；缺失 / 损坏 / 超过 10 天未更新就回退静态默认，与 v1.32.9 行为逐字节一致。巡检同样在代码内：`model_probe.py --check` 作为周任务的 `ExecStartPost` 运行，核对注册表新鲜度、三个生产服务的 `AI_MODEL_REGISTRY` 指向、页面版本 / 热点模式 / CF 门闩，结论写进 `weekly-check.json`，不依赖外部自动化。
+热点榜每小时的 AI 归并走 Pollinations → 智谱 → **Kilo 匿名 JSON 备路**（`response_format` 仅此一路下发，与 `parse_radar_json` 同门槛）；简报第 0 层与热点备路共享 `ai_kilo.py`，统计按 provider 隔离。全挂 / 空正文 / 条目不足则**保留上一期页面、退出码 0**。
+- **模型周更**：`ai-model-refresh.timer` 每周日 03:20 SGT 跑 `Pi/model_probe.py`，从智谱官方免费基线 / 文档 / 模型列表、OpenRouter `:free`、Pollinations `/models` 与 Kilo 明确模型发现候选，用生产同语义 3 条新闻 prompt（`max_tokens=1200`、单模型 25 秒、总预算 600 秒）实测，`reasoning_tokens > 0` / `finish_reason=length` / 空正文一律判废并写 `/var/lib/rss-hub-models/ai-models.json`（StateDirectory 持久盘）。生产只读该文件；缺失 / 损坏 / 超过 10 天未更新就回退静态默认，与 v1.32.9 行为逐字节一致。巡检同样在代码内：`model_probe.py --check` 作为周任务的 `ExecStartPost` 运行，核对注册表新鲜度、三个生产服务的 `AI_MODEL_REGISTRY` 指向、页面版本 / 热点模式 / CF 门闩，结论写进 `weekly-check.json`，不依赖外部自动化。
 - **额度不假设相同**：每条模型记录 HTTP 码、延迟、`finish_reason` 与响应头剩余额度；429 标 `rate_limited` 并冷却两小时，硬 400 标 `disabled`，空正文不进 active。生产调用结果也回写注册表，简报与热点榜共享冷却状态。
 - **CF 双窗口兜底**：`AI_BRIEF_CF_HOURS` 默认 `11-14,20-23`（SGT，含端点），由 `AI_BRIEF_CF_GATE` 窗口门闩守住（同一窗口当天一次，旧纯日期门闩自动迁移；检查+占用在独立 `.lock` 文件的 flock 临界区内，并发不会双花）。窗口外跳过 CF、保上一期且不消耗额度。简报页内嵌生成时间，超过 8 小时由浏览器提示可能已过期。
 - **新平台非免费 / 实验链**：Pollinations 新平台按量计费、`POLLINATIONS_USE_KEY=0` 默认关闭；`AI_BRIEF_USE_OPENROUTER=1` 是保留的旧实验链，默认关闭，不要与动态免费层混为一谈。
@@ -487,7 +489,7 @@ key 只在 `/home/user/site/zhipu.env`、`/home/user/site/pollinations.env`、`/
 改动代码前后跑这三条，全绿再提交（完整标准见 [CODE_REVIEW.md](CODE_REVIEW.md)）：
 
 ```bash
-python3 -m unittest discover -s tests -v    # 单测：848 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检、免费算力通道、模型周更注册表、热点榜、英文落地页意见系统、SEO 关键词契约）
+python3 -m unittest discover -s tests -v    # 单测：871 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检、Kilo 匿名通道、免费算力通道、模型周更注册表、热点榜、英文落地页意见系统、SEO 关键词契约）
 python3 tools/review_check.py               # 审查门禁：文件/函数超限、裸 except、生成物漂移、文档脱节、版本号
 python3 tools/check_secrets.py              # 凭据扫描
 ```

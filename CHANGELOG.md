@@ -6,6 +6,15 @@
 每次改动都在这里记一条。**改排版必须重跑 `tools/golden_snapshot.py --write` 更新行为基线**，
 并把「改了什么、为什么」写在这份文件里——否则下次没人知道基线是被谁动的。
 
+## [1.34.0] - 2026-12-26
+
+### 新增：Kilo 匿名免费通道与周探测假阳性修正
+- **简报第 0 层（Kilo 匿名网关）**：新增 `Pi/ai_kilo.py`，`AI_BRIEF_KILO=1` 默认开、`0` 一键关停；`call_text_openai_detailed()` / `call_text_openai()` 仅追加 keyword-only `anonymous: bool = False`，为 `True` 时完全不发 Authorization / HTTP-Referer / X-Title（Kilo 网关带任意 Authorization 会 401），默认调用头与全部既有位置/关键字契约不变。明确模型 `upstage/solar-mini-4-5-free` 是唯一真源（`ai_model_registry.KILO_MODEL`），由注册表 `kilo` 段动态覆盖，不使用 `kilo-auto/free`。成功经 `clean_summary()` 返回 `(正文, 模型, "Kilo")`；失败无重试、不 sleep、不碰 CF 门闩，原四层调用顺序与次数不变，统计只写 `kilo` provider。
+- **热点榜匿名备路**：`Pi/hot_ai.py` 抽出 `_zhipu_radar()`，删除「无智谱 key 即早退」，改为 Pollinations → 有 key 才走智谱 → `_kilo_radar()` 匿名 JSON 备路；显式 `response_format={"type":"json_object"}` 仅此一路下发，必须过 `parse_radar_json()` 同门槛，关闭 `AI_BRIEF_KILO` 时不记失败统计。`merge_clusters()` / `parse_radar_json()` 零改动。
+- **周探测假阳性修正**：`Pi/model_probe.py` 改用生产同语义 3 条合成新闻 prompt（`max_tokens=1200`、25 秒超时、600 秒总预算硬截止），判废优先级 `reasoning_tokens > 0` → `finish_reason=length` → 空正文 → ok，智谱与 Kilo 加严格 JSON + 判废双门；`discover_zhipu()` 前置官方免费基线并拉黑已 410 的 `glm-4-flashx` / `glm-z1-flash` 等，OpenRouter 过滤 reasoning/thinking/openrouter/free 噪声，新增 `discover_kilo()` 与四通道 `_probe_params()` 4 元组契约。智谱静态链补齐 `glm-4-flash-250414`。
+- **部署与运维对齐**：`Pi/deploy.sh` 上传白名单纳入 `ai_kilo.py`（避免 Pi 上缺模块）；`ai-brief.service` / `ai-model-refresh.service` 仅补注释（22 → 23 个候选、含 Kilo provider），不改任何 `Environment=` / `TimeoutStartSec=`；参数表补 `AI_BRIEF_KILO` 满足 H8。
+- **测试与发版**：新增 `tests/test_kilo_anonymous.py`（22 例），旧用例按新默认链与关停开关同步；版本锚点、四页脚、`feed.xml` generator、`AI_PAGE_VERSION` 同步 1.34.0；排版零改动（`tests/golden.txt` 不动），五项门禁全绿，用例数 848 → 871。
+
 ## [1.33.3] - 2026-12-18
 
 ### 修订：AI 目光重新进入两处导航

@@ -55,7 +55,8 @@ class TestZhipuFreeModelChain(unittest.TestCase):
     def test_default_chain_starts_with_working_models(self):
         with mock.patch.dict(os.environ, {}, clear=True):
             self.assertEqual(AS._zhipu_models(),
-                             ["glm-4.5-flash", "glm-4-flash", "glm-4.7-flash"])
+                             ["glm-4.5-flash", "glm-4-flash-250414",
+                              "glm-4-flash", "glm-4.7-flash"])
         self.assertEqual(AS.ZHIPU_MODEL, "glm-4.5-flash")
 
     def test_env_can_replace_whole_chain_or_only_primary(self):
@@ -83,8 +84,8 @@ class TestZhipuFreeModelChain(unittest.TestCase):
         with mock.patch.dict(os.environ, {"ZHIPU_API_KEY": "dummy"}, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake):
             result = AS._call_zhipu("提示词")
-        self.assertEqual(result, ("第二模型正文", "glm-4-flash", "Zhipu"))
-        self.assertEqual(calls, ["glm-4.5-flash", "glm-4-flash"])
+        self.assertEqual(result, ("第二模型正文", "glm-4-flash-250414", "Zhipu"))
+        self.assertEqual(calls, ["glm-4.5-flash", "glm-4-flash-250414"])
 
     def test_all_free_models_fail_returns_none(self):
         fake = mock.MagicMock(side_effect=RuntimeError("1305 访问量过大"))
@@ -104,7 +105,7 @@ class TestZhipuFreeModelChain(unittest.TestCase):
             return "免费正文"
 
         env = {"ZHIPU_API_KEY": "dummy", "LLM_API_KEY": "cf-key",
-               "AI_BRIEF_CF_GATE": gate}
+               "AI_BRIEF_CF_GATE": gate, "AI_BRIEF_KILO": "0"}
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake):
             result = AS.generate_summary("提示词")
@@ -158,7 +159,8 @@ class TestHotRadarFreeChain(unittest.TestCase):
                 [(1, "标题一"), (2, "标题二")], {"zhipu_key": "dummy"})
         self.assertEqual(reason, "")
         self.assertEqual(groups[0]["event"], "同一事件")
-        self.assertEqual(calls, ["openai-fast", "glm-4.5-flash", "glm-4-flash"])
+        self.assertEqual(calls, ["openai-fast", "glm-4.5-flash",
+                                 "glm-4-flash-250414"])
 
 
 if __name__ == "__main__":

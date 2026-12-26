@@ -257,7 +257,7 @@ class DeployContractTests(unittest.TestCase):
                   encoding="utf-8") as fh:
             script = fh.read()
         for name in ("m_store.py", "m_filter.py", "m_mail.py",
-                     "m_backup.py", "m_landing.py"):
+                     "m_backup.py", "m_landing.py", "ai_kilo.py"):
             self.assertIn(name, script)
         self.assertIn('"${HERE}"/site-m/*', script)
         for unit in ("m-landing.service", "m-landing-backup.service",

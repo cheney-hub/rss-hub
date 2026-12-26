@@ -35,11 +35,16 @@ DEFAULT_PATH = "/var/lib/rss-hub-models/ai-models.json"
 MAX_AGE_HOURS = 24 * 10              # 周更 + 3 天容错；超过就当没有实测数据
 COOLDOWN_MINUTES = 120               # 429 / 额度耗尽的模型先歇两小时
 
+# 唯一模型名真源：Kilo 匿名网关明确模型（绝不使用 kilo-auto/free 自动路由）。
+KILO_MODEL = "upstage/solar-mini-4-5-free"
+
 # 静态兜底链：只有在注册表缺失、损坏或过期时才用。顺序按 2026-12-15 实测。
 DEFAULT_MODELS = {
-    "zhipu": ["glm-4.5-flash", "glm-4-flash", "glm-4.7-flash"],
+    "zhipu": ["glm-4.5-flash", "glm-4-flash-250414", "glm-4-flash",
+              "glm-4.7-flash"],
     "openrouter": [],
     "pollinations": ["openai-fast"],
+    "kilo": [KILO_MODEL],
 }
 _USABLE = {"ok", "degraded"}
 _LOCK = threading.RLock()

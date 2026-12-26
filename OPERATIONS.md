@@ -1,6 +1,6 @@
 # 运维手册
 
-当前版本 **v1.33.3**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
+当前版本 **v1.34.0**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
 
 ## 日常操作
 
@@ -91,14 +91,15 @@ python3 tools/gen_minute_workflow.py 13
 | `POLLINATIONS_USE_KEY` | `0` | **只有树莓派 / 新增 AI 摘要页的三层链第一层开关**：`0`（默认）= 用 Pollinations **Classic 匿名通道**（`text.pollinations.ai/openai`，model `openai-fast`，真免费、每 IP 45 秒 1 次限流；2026-12-15 后端别名失效返回硬 400，一次失败立即降级，不再 5 次空转）；`1` = 切到 `gen.pollinations.ai/v1` 新平台（需 `POLLINATIONS_API_KEY`）。**新平台按 token 计费（pollen 余额）、非免费、默认关闭**，仅为不限流的可选升级；缺 key 时自动退回匿名通道 |
 | `POLLINATIONS_API_KEY` | 空（由 `pollinations.env` 注入） | **只有树莓派 / 三层链第一层的新平台可选 key**：`gen.pollinations.ai` 的 `sk_` key，写在 `/home/user/site/pollinations.env`（权限 600、不进仓库）。仅当 `POLLINATIONS_USE_KEY=1` 才读取；**按量计费、非免费**，默认不启用。新平台模型用 publisher/model 格式（`z-ai/glm-5.3-flash,qwen/qwen3.8-flash` 逗号降级），不用 `openai` |
 | `POLLINATIONS_MODEL` | 空（注册表或 `openai-fast`） | **只有树莓派 / v1.33.0 新增**：手动指定匿名档模型名；空则先读周更注册表，注册表不可用时回落 `openai-fast`。人工应急旋钮，不写进免费额度账本 |
+| `AI_BRIEF_KILO` | `1` | **只有树莓派 / v1.34.0 新增**：Kilo 匿名免费网关第 0 层开关，`1`（默认）= 先试 `ai-gateway.kilo.ai/api/v1`（`anonymous=True`，完全不发 Authorization / HTTP-Referer / X-Title；明确模型 `upstage/solar-mini-4-5-free`，由注册表 `kilo` 段覆盖，不用 `kilo-auto/free`），失败无重试、不碰 CF 门闩，原四层照常；`0` = 一键关停该层。热点榜备路同一开关，关闭时不记失败统计 |
 | `AI_MODEL_REGISTRY` | `/var/lib/rss-hub-models/ai-models.json` | **只有树莓派 / v1.33.0 新增**：周更模型注册表路径。生产服务只读；探测服务用 systemd `StateDirectory=rss-hub-models` 持有写权限。文件缺失 / 损坏 / `generated_at` 超 10 天自动回退静态默认链，不阻塞简报和热点榜 |
-| `ZHIPU_API_KEY` | 空（由 `zhipu.env` 注入） | **只有树莓派 / 三层链第二层备用（v1.33.0 起是免费主力）**：智谱 key（`open.bigmodel.cn/api/paas/v4/`），写在 `/home/user/site/zhipu.env`（权限 600、不进仓库），别名 `BIGMODEL_API_KEY` 亦可；**空则整层跳过**。env 未覆盖时按周更注册表评分排序（静态兜底 `glm-4.5-flash` → `glm-4-flash` → `glm-4.7-flash`），429 / 空正文换下一个；`ZHIPU_MODELS` 可整链覆盖、`ZHIPU_MODEL` 只改首选。请求须带 `thinking:{"type":"disabled"}`（由 `call_text_openai` 的 `extra_body` 透传） |
+| `ZHIPU_API_KEY` | 空（由 `zhipu.env` 注入） | **只有树莓派 / 生产链第三层备用（v1.33.0 起是免费主力）**：智谱 key（`open.bigmodel.cn/api/paas/v4/`），写在 `/home/user/site/zhipu.env`（权限 600、不进仓库），别名 `BIGMODEL_API_KEY` 亦可；**空则整层跳过**。env 未覆盖时按周更注册表评分排序（静态兜底 `glm-4.5-flash` → `glm-4-flash-250414` → `glm-4-flash` → `glm-4.7-flash`），429 / 空正文换下一个；`ZHIPU_MODELS` 可整链覆盖、`ZHIPU_MODEL` 只改首选。请求须带 `thinking:{"type":"disabled"}`（由 `call_text_openai` 的 `extra_body` 透传） |
 | `BIGMODEL_API_KEY` | 空（由 `zhipu.env` 注入） | 智谱 key 的**别名**，等价于 `ZHIPU_API_KEY`；二者取其一即可，见上一层 |
-| `ZHIPU_MODELS` | 空（用代码默认链） | **只有树莓派 / v1.33.0 新增**：逗号分隔的智谱免费模型链，整体覆盖默认值 `glm-4.5-flash,glm-4-flash,glm-4.7-flash`；空项/重复去掉，顺序即降级顺序。简报与热点雷达共用这条链 |
-| `ZHIPU_MODEL` | `glm-4.5-flash` | **只有树莓派**：智谱**首选**模型（旧接口保留）；只覆盖链首，后面仍自动接 `glm-4-flash` / `glm-4.7-flash`。若设了 `ZHIPU_MODELS`，本变量被整链覆盖 |
+| `ZHIPU_MODELS` | 空（用代码默认链） | **只有树莓派 / v1.33.0 新增**：逗号分隔的智谱免费模型链，整体覆盖默认值 `glm-4.5-flash,glm-4-flash-250414,glm-4-flash,glm-4.7-flash`；空项/重复去掉，顺序即降级顺序。简报与热点雷达共用这条链 |
+| `ZHIPU_MODEL` | `glm-4.5-flash` | **只有树莓派**：智谱**首选**模型（旧接口保留）；只覆盖链首，后面仍自动接 `glm-4-flash-250414` / `glm-4-flash` / `glm-4.7-flash`。若设了 `ZHIPU_MODELS`，本变量被整链覆盖 |
 | `AI_BRIEF_CF_HOURS` | `11-14,20-23` | **只有树莓派 / 三层链第三层 Cloudflare 的放行窗口（SGT 小时，含端点，逗号分隔）**：默认中午 `11-14`、晚上 `20-23` 各一次、**一天最多两次**；同一窗口当天不重复调用，窗口外跳过 CF、保上一期且不消耗额度。额度靠 `AI_BRIEF_CF_GATE` 的 JSON 门闩控制（先写门闩再调用，无论成败该窗口都消耗一次）。2026-12-15 白天实测 CF `@cf/meta/llama-3.1-8b-instruct-fp8-fast` HTTP 200、正常中文正文，而 Pollinations / 智谱白天 400/429，故两个窗口都留 CF 兜底；因免费额度有限不采用全天档，把两次机会固定分配到白天 / 夜晚高峰 |
 | `AI_BRIEF_CF_GATE` | `/dev/shm/rss-hub/.cf-brief-day` | **只有树莓派 / CF 窗口门闩文件**：新格式 JSON `{"date":"YYYY-MM-DD","used":["11-14",...]}`，`date` 为 SGT 当天；当前窗口 key 已在 `used` 就跳过 CF。旧格式纯日期（如线上已写 `2026-12-15`）自动迁移为「第一个窗口（中午）已用、晚上仍可用一次」，过期日期视为未用；真正写回发生在下一次 `_cf_mark_window`。**先在独立 `.lock` 文件上 `fcntl.flock`，原子「检查 + 占用」后再调用**（网络请求不持锁），无论成败该窗口都消耗一次（写失败只记日志、不阻塞）。tmpfs 路径，重启即空＝重启后当天窗口重新可用；可覆盖为其它路径 |
-| `AI_BRIEF_USE_OPENROUTER` | `0` | **只有树莓派 / 新增 AI 摘要页的实验开关**：`0`（默认）= 生产走 Pollinations → **动态 OpenRouter 免费层（注册表有可用 `:free` 模型且有 key 才走）** → 智谱周更链 → Cloudflare（中午/晚上双窗口各一次）；`1` = 改用旧的 OpenRouter 主→备模型实验链，全挂再退 Cloudflare（同受窗口门闩约束）。旧实验链真机实测 reasoning 膨胀 / 日额度 429，**不建议开启**；动态层只从每周实测通过的模型里取前三个 |
+| `AI_BRIEF_USE_OPENROUTER` | `0` | **只有树莓派 / 新增 AI 摘要页的实验开关**：`0`（默认）= 生产走 Kilo 匿名第 0 层 → Pollinations → **动态 OpenRouter 免费层（注册表有可用 `:free` 模型且有 key 才走）** → 智谱周更链 → Cloudflare（中午/晚上双窗口各一次）；`1` = 改用旧的 OpenRouter 主→备模型实验链（不插 Kilo），全挂再退 Cloudflare（同受窗口门闩约束）。旧实验链真机实测 reasoning 膨胀 / 日额度 429，**不建议开启**；动态层只从每周实测通过的模型里取前三个 |
 | `OPENROUTER_API_KEY` | 空（由 `openrouter.env` 注入） | **只有树莓派 / AI 摘要页的实验链（默认不读）**：OpenRouter Free Tier（OpenAI 兼容端点 `https://openrouter.ai/api/v1`）的 key，写在 `/home/user/site/openrouter.env`（权限 600，不进仓库）。默认生产链里的**动态 OpenRouter 免费层**与旧实验链都会读取；缺 key 时动态层整层跳过。有 key 时每周探测脚本也会用它列 `:free` 候选并实测；缺 key / 报错 / 限流 / 空返回按模型换下一个，全挂退 Cloudflare |
 | `OPENROUTER_MODEL` | `recursive/flint-v1.1:free` | **只有树莓派 / 实验链（默认不生效）**：OpenRouter 主模型。原定 Gemma 4 26B/31B 在免费档持续 429（Google AI Studio 上游限流），2026-12-06 Pi 实测换成 flint 可正常返回中文摘要；改模型只改这里，不用改代码 |
 | `OPENROUTER_FALLBACK_MODELS` | `baidu/ernie-5.5-flash-preview:free,nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` | **只有树莓派 / 实验链（默认不生效）**：主模型 429 / 报错 / 空正文时按逗号顺序依次尝试；全挂才降级 Cloudflare。推理型 nemotron 需 `max_tokens=1500`（默认已设）才有正文 |
@@ -407,13 +408,14 @@ SD 卡仍有极低频的非 journald 写入：`btmp` / `wtmp`（登录记录，�
 ## 免费资源类型与维护方式（1.27.0 AI 摘要页）
 
 **生产链（默认，无需任何付费 key）**：每 4 小时整点跑一次 `ai_brief.py`，按序降级：
+⓪ **Kilo 匿名免费网关**（`AI_BRIEF_KILO=1` 默认开；`anonymous=True` 完全不带鉴权头，明确模型 `upstage/solar-mini-4-5-free`，失败无重试、不碰 CF 门闩）→
 ① **Pollinations Classic 匿名通道**（硬 400 一次失败即降级，模型可由注册表替换）→
 ② **动态 OpenRouter 免费层**（仅 `AI_MODEL_REGISTRY` 里有可用 `:free` 模型且有 key 才走，最多 3 个）→
-③ **智谱免费模型链**（env 未覆盖时按周更注册表评分排序，静态兜底 `glm-4.5-flash` → `glm-4-flash` → `glm-4.7-flash`；须 `thinking:{"type":"disabled"}`，429 / 空正文换下一个）→
+③ **智谱免费模型链**（env 未覆盖时按周更注册表评分排序，静态兜底 `glm-4.5-flash` → `glm-4-flash-250414` → `glm-4-flash` → `glm-4.7-flash`；须 `thinking:{"type":"disabled"}`，429 / 空正文换下一个）→
 ④ **Cloudflare Workers AI 兜底**（中午/晚上双窗口各一次、一天最多两次，见下）。
-热点榜每小时的 AI 归并复用同一条链。全链失败 / 空正文 / 条目不足就**保留上一期页面**，任何失败都 `exit 0`，绝不连累 rss-build / moreaix-site。
+热点榜每小时的 AI 归并走 Pollinations → 智谱 → **Kilo 匿名 JSON 备路**（`response_format` 仅此一路下发，必须过 `parse_radar_json` 同门槛）。全链失败 / 空正文 / 条目不足就**保留上一期页面**，任何失败都 `exit 0`，绝不连累 rss-build / moreaix-site。
 
-**每周模型刷新（v1.33.0）**：`ai-model-refresh.timer` 每周日 03:20 SGT 触发 `model_probe.py`；它从智谱官方免费文档 `/models/free/` 链接、`/api/paas/v4/models`、OpenRouter `:free` 与 Pollinations `/models` 发现候选，用小 prompt（`max_tokens=24`，20 秒超时）实测，记录 HTTP 码、延迟、`finish_reason` 与响应头剩余额度，原子写 `/var/lib/rss-hub-models/ai-models.json`。429 冷却两小时、硬 400 当周禁用、空正文不进 active；生产调用也回写成功/失败，简报与热点榜共享状态。注册表缺失/损坏/超 10 天时回退静态默认，行为与 1.32.9 完全一致。巡检也在代码内：同一服务紧接着跑 `model_probe.py --check`（`ExecStartPost`），核对注册表新鲜度、`ai-brief`/`hot-topics`/`m-landing` 三个服务的 `AI_MODEL_REGISTRY` 指向、`ai-brief.html` 版本、`ai-radar.json` 模式与 CF 门闩是否存在，结论写到 `/var/lib/rss-hub-models/weekly-check.json`；不依赖 WorkBuddy 外部自动化，不写生产数据。
+**每周模型刷新（v1.34.0）**：`ai-model-refresh.timer` 每周日 03:20 SGT 触发 `model_probe.py`；它从智谱官方免费基线 / 文档 `/models/free/` 链接、`/api/paas/v4/models`、OpenRouter `:free`、Pollinations `/models` 与 Kilo 明确模型发现 23 个候选（含 Kilo provider，黑名单排除 `glm-4-flashx` / `glm-z1-flash` / `glm-4.1v-thinking-flash` 与 OpenRouter reasoning/thinking 噪声），用与生产同语义的 3 条合成新闻 prompt（`max_tokens=1200`、单模型 25 秒超时、总预算 600 秒硬截止）实测，判废优先级 `reasoning_tokens > 0` → `finish_reason=length` → 空正文，智谱与 Kilo 再加严格 JSON 双门，记录 HTTP 码、延迟、`reasoning_tokens`、判废原因与响应头剩余额度，原子写 `/var/lib/rss-hub-models/ai-models.json`。429 冷却两小时、硬 400 当周禁用、判废模型不进 active；生产调用也回写成功/失败，简报与热点榜共享状态。注册表缺失/损坏/超 10 天时回退静态默认，行为与 1.32.9 完全一致。巡检也在代码内：同一服务紧接着跑 `model_probe.py --check`（`ExecStartPost`），核对注册表新鲜度、`ai-brief`/`hot-topics`/`m-landing` 三个服务的 `AI_MODEL_REGISTRY` 指向、`ai-brief.html` 版本、`ai-radar.json` 模式与 CF 门闩是否存在，结论写到 `/var/lib/rss-hub-models/weekly-check.json`；不依赖 WorkBuddy 外部自动化，不写生产数据。
 
 **CF 兜底的「中午/晚上双窗口」口径（2026-12-15 更新）**：`AI_BRIEF_CF_HOURS` 默认 `11-14,20-23`（SGT 小时，含端点），**中午 11–14 与晚上 20–23 两个窗口各一次、一天最多两次**；两窗口内前两层全挂都放行 CF 出简报，同一窗口当天不重复调用，窗口外跳过且不消耗额度。额度控制靠窗口门闩 `AI_BRIEF_CF_GATE`（默认 `/dev/shm/rss-hub/.cf-brief-day`）：「检查 + 占用」在独立 `.lock` 文件的 `fcntl.flock` 临界区内完成，先占门闩再调用，无论成败该窗口都消耗一次、不在同一窗口重试；网络调用不持锁。门闩格式 `{"date":"YYYY-MM-DD","used":["11-14",...]}`；线上 2026-12-15 16:29 已写过的旧纯日期门闩自动迁移为「中午已用、晚上仍可用一次」，今天合计最多两次。2026-12-15 白天 08:00 / 12:00 生产三层链全挂（Pollinations 400 抖动、智谱 400/429），而 CF `@cf/meta/llama-3.1-8b-instruct-fp8-fast` 实测 HTTP 200、正常中文正文，所以两个窗口都保留 CF 兜底；因免费额度有限不采用全天档，把两次机会固定分配到白天 / 夜晚高峰，其余时段保上一期。
 
@@ -421,11 +423,12 @@ SD 卡仍有极低频的非 journald 写入：`btmp` / `wtmp`（登录记录，�
 
 | 资源 | 用途 | 额度 / 限制 / 费用性质 |
 |---|---|---|
-| Pollinations Classic 匿名 | 三层链**第一层**（v1.33.0 起不再是实际主力） | `POST https://text.pollinations.ai/openai`，model `openai-fast`，**真免费**，Bearer 带占位值即可；每 IP **45 秒 1 次**限流；2026-12-15 后端把别名解析成失效的 `openai/gpt-6-luna:classic` 并固定 400 BAD_REQUEST，代码对硬 400 不重试 |
+| Kilo 匿名明确模型 | 简报**第 0 层**与热点雷达 JSON 备路（v1.34.0 新增） | `POST https://ai-gateway.kilo.ai/api/v1/chat/completions`，明确模型 `upstage/solar-mini-4-5-free`（注册表 `kilo` 段热覆盖，绝不用 `kilo-auto/free`），12 秒超时、`max_tokens=1500`；**完全匿名**，不发 Authorization / HTTP-Referer / X-Title（带任意 Authorization 会 401）；无需 key、`AI_BRIEF_KILO=0` 一键关停；失败无重试、不碰 CF 门闩，统计只写 `kilo` provider |
+| Pollinations Classic 匿名 | 四层链**第一层**（v1.33.0 起不再是实际主力） | `POST https://text.pollinations.ai/openai`，model `openai-fast`，**真免费**，Bearer 带占位值即可；每 IP **45 秒 1 次**限流；2026-12-15 后端把别名解析成失效的 `openai/gpt-6-luna:classic` 并固定 400 BAD_REQUEST，代码对硬 400 不重试 |
 | Pollinations 新平台 `sk_` | 第一层**可选升级，默认关闭** | `gen.pollinations.ai/v1`，带 key 无限流，但**按 token 计费（pollen 余额）、非免费，不计入免费资源**；`POLLINATIONS_USE_KEY=1` + `POLLINATIONS_API_KEY` 才启用，模型用 publisher/model 格式（`z-ai/glm-5.3-flash,qwen/qwen3.8-flash`），缺 key 自动退回匿名 |
-| 智谱免费模型链 | 生产链**第三层，当前实际主力** | `open.bigmodel.cn/api/paas/v4/`，env 未覆盖时按周更注册表评分排序，静态兜底 `glm-4.5-flash` → `glm-4-flash` → `glm-4.7-flash`；官方免费页每周可能增删模型，2026-12-15 实测 4.5-flash / 4.7-flash 429（1305）、4-flash 正常，而 4.5 / 4.6 / 4.7 非 flash 档也能返回正文（付费与否以官方页为准，不自动进免费链）；须 `thinking:{"type":"disabled"}`；key 空则整层跳过 |
+| 智谱免费模型链 | 生产链**第三层，当前实际主力** | `open.bigmodel.cn/api/paas/v4/`，env 未覆盖时按周更注册表评分排序，静态兜底 `glm-4.5-flash` → `glm-4-flash-250414` → `glm-4-flash` → `glm-4.7-flash`；官方免费页每周可能增删模型，2026-12-15 实测 4.5-flash / 4.7-flash 429（1305）、4-flash 正常，而 4.5 / 4.6 / 4.7 非 flash 档也能返回正文（付费与否以官方页为准，不自动进免费链）；须 `thinking:{"type":"disabled"}`；key 空则整层跳过 |
 | 模型周更注册表 | 所有 AI 生产链的**可用性真源**（旁路数据） | `/var/lib/rss-hub-models/ai-models.json`，每周日 03:20 SGT 由 `model_probe.py` 原子写；只存模型 ID、评分、延迟、额度提示与冷却，不存 key。生产只读；缺失 / 坏 / 过期即回退静态默认，不影响出稿 |
-| Cloudflare Workers AI 免费档 | 三层链**第三层兜底**（旧 AI 重点页也用它） | 10,000 Neurons/天，带 Workers AI 权限的 API Token；**中午 11-14 / 晚上 20-23 各一次、一天最多两次**（JSON 窗口门闩），失败保上一期、同窗口不重试。窗口外不调用、不消耗额度 |
+| Cloudflare Workers AI 免费档 | 四层链**末层兜底**（旧 AI 重点页也用它） | 10,000 Neurons/天，带 Workers AI 权限的 API Token；**中午 11-14 / 晚上 20-23 各一次、一天最多两次**（JSON 窗口门闩），失败保上一期、同窗口不重试。窗口外不调用、不消耗额度。备选 `@cf/mistralai/mistral-small-3.1-24b-instruct` 可顶替；`@cf/meta/llama-3.2-1b-instruct` 与 `@cf/meta/llama-3.2-3b-instruct` 已返回 410 Gone，不可再列入兜底 |
 | OpenRouter Free Tier | **动态免费层默认启用（有 key + 注册表有可用模型才走）**；旧实验链仍关闭（`AI_BRIEF_USE_OPENROUTER=0`） | 每周从 `/api/v1/models` 拉 `:free` 且定价为 0 的模型，小 prompt 实测，空正文 / 429 直接剔除；2026-12-15 复查 13 个免费模型多数 reasoning 导致 `content=None` 或上游 429，能出正文的会进 active，不能的只留失败证据。旧主备模型实验链**不建议开启** |
 | Groq / Gemini 免费档 | **调研结论，不内置** | Groq 免费档约 100 次 / 天、`qwen/qwen3.8-27b` 等模型可用，但需自行注册 API key（Pi 上没有），用户愿意提供时再加通道；Gemini 换成 `gemini-3.5-flash-lite` / `gemini-3.8-flash` 仍被香港出口 `FAILED_PRECONDITION: User location is not supported` 拒绝，无代理不接入 |
 | Cloudflare Tunnel | 公网出口（`moreaix.com/rss/...`） | 免费隧道；静态页经本机 `serve.py` 的 `/rss` 别名暴露 |
@@ -436,11 +439,12 @@ SD 卡仍有极低频的非 journald 写入：`btmp` / `wtmp`（登录记录，�
 
 **实验链（仅 `AI_BRIEF_USE_OPENROUTER=1`）**：OpenRouter 主模型 → `OPENROUTER_FALLBACK_MODELS` 里的备模型（429 / 空正文 / 报错都换下一个）→ 全挂再退 Cloudflare（同受放行窗口 + 窗口门闩约束）→ 仍失败保上一期。默认关闭，不建议生产开启；2026-12-15 实测免费档均为 reasoning 模型（content 恒为空）或 Provider error，仅供 P1 / 排障复用。
 
-**上游模型改名 / 下线怎么办（不改代码）**：首选等每周日 03:20 的探测自动更新注册表；急用可 `sudo systemctl start ai-model-refresh.service` 立即跑一次，或直接改 `/var/lib/rss-hub-models/ai-models.json` 的 active 顺序。人工覆盖仍可用 `ZHIPU_MODELS`（整链）/ `ZHIPU_MODEL`（只改首选）/ `POLLINATIONS_MODEL`；兜底模型改 `LLM_MODEL`；旧实验链改 `ai-brief.service` 的 `OPENROUTER_MODEL` / `OPENROUTER_FALLBACK_MODELS`。改完 `daemon-reload && restart ai-brief.timer` 即可，**不用改代码**；推理型模型若出现 `content=None / finish_reason=length`，周探测会按空正文剔除。
+**上游模型改名 / 下线怎么办（不改代码）**：首选等每周日 03:20 的探测自动更新注册表；急用可 `sudo systemctl start ai-model-refresh.service` 立即跑一次，或直接改 `/var/lib/rss-hub-models/ai-models.json` 的 active 顺序。人工覆盖仍可用 `ZHIPU_MODELS`（整链）/ `ZHIPU_MODEL`（只改首选）/ `POLLINATIONS_MODEL`；兜底模型改 `LLM_MODEL`；旧实验链改 `ai-brief.service` 的 `OPENROUTER_MODEL` / `OPENROUTER_FALLBACK_MODELS`。改完 `daemon-reload && restart ai-brief.timer` 即可，**不用改代码**；推理型模型若出现 `reasoning_tokens > 0` / `finish_reason=length` / `content=None`，周探测会按 `reasoning` / `truncated` / `empty` 判废（score=0）并剔除。
 
-**日常发现免费额度没了 / 某层挂了**：看 `journalctl -u ai-brief.service`，按三层链关键词排障：
+**日常发现免费额度没了 / 某层挂了**：看 `journalctl -u ai-brief.service`，按生产链排障：
+- 页面 `<p class="sub">` 显示 `通道 Kilo / 模型 upstage/solar-mini-4-5-free` = 第 0 层匿名通道命中；Kilo 401/429/空正文/超时不会打日志也不会重试，直接按原四层顺序降级，`/dev/shm/rss-hub/.cf-brief-day` 门闩零消耗；要临时关停设 `AI_BRIEF_KILO=0`；
 - `摘要通道：POLLINATIONS ...` / `摘要通道：智谱 ...` / `摘要通道：Cloudflare ...` = 对应层正常出正文；
-- `调用失败（...）... 降级` = 当前层失败、转下一层；三层全失败 → `兜底：保留上一期页面`；
+- `调用失败（...）... 降级` = 当前层失败、转下一层；全链失败 → `兜底：保留上一期页面`；
 - 条目不足 `AI_MIN_SUMMARY_ITEMS`（默认 3）或签名未变也走保上一期；
 - 默认只在中午 11–14 / 晚上 20–23 看到 CF 调用（各一次、一天最多两次，受 `AI_BRIEF_CF_HOURS` / JSON 窗口门闩约束）；窗口外跳过且不消耗额度。显式开实验开关才会看到 `启用实验 OpenRouter 链（不建议生产）` / `换下一个模型`。
 

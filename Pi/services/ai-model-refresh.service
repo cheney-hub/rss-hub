@@ -15,11 +15,13 @@ Environment=TZ=Asia/Shanghai
 Environment=AI_MODEL_REGISTRY=/var/lib/rss-hub-models/ai-models.json
 StateDirectory=rss-hub-models
 StateDirectoryMode=0700
-# zhipu / openrouter / pollinations 三个 env 都是可选，缺 key 时对应通道跳过。
+# zhipu / openrouter / pollinations 三个 env 都是可选，缺 key 时对应通道跳过；
+# Kilo provider 匿名实测，无需 env 或 key。
 EnvironmentFile=-/home/user/site/zhipu.env
 EnvironmentFile=-/home/user/site/openrouter.env
 EnvironmentFile=-/home/user/site/pollinations.env
-# 22 个候选串行实测 + 代码内巡检会超过默认 90s，留足上限；周任务失败不影响生产链。
+# 23 个候选（含 Kilo 明确模型）串行实测 + 代码内巡检会超过默认 90s，留足上限；
+# 周任务失败不影响生产链。
 TimeoutStartSec=900
 ExecStart=/usr/bin/python3 /home/user/pi-pipeline/model_probe.py
 # 代码内巡检：探测成功后立刻校验注册表新鲜度、三个生产服务的指向与线上产物，

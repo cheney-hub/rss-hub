@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""热点榜的事件归并与通道路由（v1.28.0）。
+"""热点榜的事件归并与通道路由（v1.34.0）。
 
-只有两条路：匿名文本端点（主）→ 可选智谱（备，内部按 ai_summary 的免费模型链
-逐路尝试）。整批失败由 hot_core.AICluster 退回 KeywordCluster，绝不白屏、绝不重试风暴。
+三条路：匿名 Pollinations（主）→ 可选智谱（备，按 ai_summary 免费模型链逐路尝试）
+→ Kilo 匿名网关（备，显式 JSON 模式）。整批失败由 hot_core.AICluster 退回
+KeywordCluster，绝不白屏、绝不重试风暴。
 本模块不读任何按天计次的一次性门闩——热点榜每小时跑，那种门闩会吃掉当天名额。
 """
 import json
@@ -11,6 +12,7 @@ import re
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+import ai_kilo as KILO
 import ai_summary as AS
 
 RADAR_SYSTEM = (
@@ -102,10 +104,60 @@ def _backup(prompt: str, key: str, model: Optional[str] = None) -> str:
         extra_body={"thinking": {"type": "disabled"}, "stream": False})
 
 
+def _zhipu_radar(prompt: str, key: str, max_index: int
+                 ) -> Tuple[Optional[str], List[str]]:
+    """智谱备路：按 ai_summary 的免费模型链逐路尝试，返回 (正文, 失败原因列表)。"""
+    failures: List[str] = []
+    for model in AS._zhipu_models():
+        started = time.monotonic()
+        try:
+            text = _backup(prompt, key, model)
+            latency = int((time.monotonic() - started) * 1000)
+            if text and text.strip() and parse_radar_json(
+                    text, max_index) is not None:
+                AS.record_model_result("zhipu", model, True, latency_ms=latency)
+                return text, failures
+            why = "JSON 无效" if text and text.strip() else "空正文"
+            failures.append("%s: %s" % (model, why))
+            AS.record_model_result("zhipu", model, False, reason=why,
+                                   latency_ms=latency)
+        except Exception as exc:
+            latency = int((time.monotonic() - started) * 1000)
+            failures.append("%s: %s: %s" % (model, type(exc).__name__, exc))
+            AS.record_model_result("zhipu", model, False, reason=str(exc),
+                                   latency_ms=latency)
+        _log("智谱免费模型 %s 不可用，换下一个" % model)
+    return None, failures
+
+
+def _kilo_radar(prompt: str, max_index: int) -> Tuple[Optional[str], str]:
+    """Kilo 匿名备路：显式 JSON 模式且必须过 parse_radar_json 同门槛。"""
+    if not KILO.kilo_enabled():
+        return None, ""
+    _, _, model = KILO.kilo_target()
+    started = time.monotonic()
+    try:
+        text, model = KILO.call_kilo_json(prompt, RADAR_SYSTEM)
+        latency = int((time.monotonic() - started) * 1000)
+        if text and text.strip() and parse_radar_json(text, max_index) is not None:
+            AS.record_model_result("kilo", model, True, latency_ms=latency)
+            return text, ""
+        why = "JSON 无效" if text and text.strip() else "空正文"
+        AS.record_model_result("kilo", model, False, reason=why,
+                               latency_ms=latency)
+        return None, "Kilo: %s" % why
+    except Exception as exc:
+        latency = int((time.monotonic() - started) * 1000)
+        AS.record_model_result("kilo", model, False, reason=str(exc),
+                               latency_ms=latency)
+        return None, "Kilo: %s: %s" % (type(exc).__name__, exc)
+
+
 def call_radar_ai(numbered_samples: Sequence[Tuple[int, str]],
                   config: Dict[str, Any]) -> Tuple[Optional[str], str]:
-    """两路依序尝试，返回 (正文, 失败原因)；正文成功时原因空串。"""
+    """三路依序尝试，返回 (正文, 失败原因)；正文成功时原因空串。"""
     prompt = build_prompt(numbered_samples)
+    max_index = len(numbered_samples)
     primary_model = AS._pollinations_target()[2]
     started = time.monotonic()
     try:
@@ -114,7 +166,7 @@ def call_radar_ai(numbered_samples: Sequence[Tuple[int, str]],
         # 主路与备路必须同一套 JSON 门槛：非空散文/HTML/截断 JSON 不能记成功，
         # 否则绕过备用模型还会污染周更注册表（把坏模型评成可用）。
         if (text and text.strip()
-                and parse_radar_json(text, len(numbered_samples)) is not None):
+                and parse_radar_json(text, max_index) is not None):
             AS.record_model_result("pollinations", primary_model, True,
                                    latency_ms=latency)
             return text, ""
@@ -126,31 +178,21 @@ def call_radar_ai(numbered_samples: Sequence[Tuple[int, str]],
         AS.record_model_result("pollinations", primary_model, False,
                                reason=primary_error)
     _log("匿名通道失败（%s），尝试备用通道" % primary_error)
+    failures = ["匿名通道失败（%s）" % primary_error]
     key = str(config.get("zhipu_key") or "")
-    if not key:
-        return None, "匿名通道失败且没有备用 key（%s）" % primary_error
-    # 2026-12-15：4.7 免费档持续 429，改为按 ai_summary 的免费模型链逐路尝试；
-    # 每小时一次的量不影响按天计次的一次性门闩，这里不碰任何按天计次通道。
-    failures = []
-    for model in AS._zhipu_models():
-        started = time.monotonic()
-        try:
-            text = _backup(prompt, key, model)
-            latency = int((time.monotonic() - started) * 1000)
-            if text and text.strip() and parse_radar_json(
-                    text, len(numbered_samples)) is not None:
-                AS.record_model_result("zhipu", model, True, latency_ms=latency)
-                return text, ""
-            why = "JSON 无效" if text and text.strip() else "空正文"
-            failures.append("%s: %s" % (model, why))
-            AS.record_model_result("zhipu", model, False, reason=why,
-                                   latency_ms=latency)
-        except Exception as exc:
-            latency = int((time.monotonic() - started) * 1000)
-            failures.append("%s: %s: %s" % (model, type(exc).__name__, exc))
-            AS.record_model_result("zhipu", model, False, reason=str(exc),
-                                   latency_ms=latency)
-        _log("智谱免费模型 %s 不可用，换下一个" % model)
+    if key:
+        text, zhipu_failures = _zhipu_radar(prompt, key, max_index)
+        if text:
+            return text, ""
+        failures.extend(zhipu_failures)
+    else:
+        _log("缺少 zhipu_key，跳过智谱备用通道")
+    # Kilo 匿名备路无需 key，不带任何鉴权头；关闭时静默跳过、不记失败统计。
+    text, kilo_error = _kilo_radar(prompt, max_index)
+    if text:
+        return text, ""
+    if kilo_error:
+        failures.append(kilo_error)
     return None, "备用通道也失败（%s）" % "; ".join(failures)
 
 

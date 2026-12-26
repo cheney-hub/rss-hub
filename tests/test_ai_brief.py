@@ -312,7 +312,7 @@ class TestCallTextOpenaiRequest(unittest.TestCase):
             return "正文"
 
         env = {"AI_BRIEF_USE_OPENROUTER": "1", "OPENROUTER_API_KEY": "or-key",
-               "LLM_API_KEY": "cf-key"}
+               "LLM_API_KEY": "cf-key", "AI_BRIEF_KILO": "0"}
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake):
             AS.generate_summary("提示词", retries=1)
@@ -333,7 +333,8 @@ class TestGenerateSummaryRoutes(unittest.TestCase):
     def test_default_uses_pollinations_first(self):
         fake = mock.MagicMock(return_value="生产摘要")
         env = {"OPENROUTER_API_KEY": "or-key", "LLM_API_KEY": "cf-key",
-               "LLM_MODEL": "cf-model", "ZHIPU_API_KEY": "dummy"}
+               "LLM_MODEL": "cf-model", "ZHIPU_API_KEY": "dummy",
+               "AI_BRIEF_KILO": "0"}
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake):
             text, model, route = AS.generate_summary("提示词", retries=3)
@@ -351,7 +352,8 @@ class TestGenerateSummaryRoutes(unittest.TestCase):
 
     def test_all_three_routes_fail_returns_none(self):
         fake = mock.MagicMock(side_effect=RuntimeError("down"))
-        env = {"ZHIPU_API_KEY": "dummy", "LLM_API_KEY": "cf-key"}
+        env = {"ZHIPU_API_KEY": "dummy", "LLM_API_KEY": "cf-key",
+               "AI_BRIEF_KILO": "0"}
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS.time, "sleep"), \
                 mock.patch.object(AS, "call_text_openai", fake):
@@ -361,7 +363,7 @@ class TestGenerateSummaryRoutes(unittest.TestCase):
     def test_both_routes_fail_returns_none(self):
         fake = mock.MagicMock(side_effect=RuntimeError("down"))
         env = {"AI_BRIEF_USE_OPENROUTER": "1", "OPENROUTER_API_KEY": "or-key",
-               "LLM_API_KEY": "cf-key"}
+               "LLM_API_KEY": "cf-key", "AI_BRIEF_KILO": "0"}
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake):
             self.assertEqual(AS.generate_summary("提示词", retries=1),
@@ -373,7 +375,8 @@ class TestThreeTierChain(unittest.TestCase):
 
     def test_pollinations_success_skips_other_layers(self):
         fake = mock.MagicMock(return_value="第一层正文")
-        env = {"ZHIPU_API_KEY": "dummy", "LLM_API_KEY": "cf-key"}
+        env = {"ZHIPU_API_KEY": "dummy", "LLM_API_KEY": "cf-key",
+               "AI_BRIEF_KILO": "0"}
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake):
             result = AS.generate_summary("提示词")
@@ -391,7 +394,7 @@ class TestThreeTierChain(unittest.TestCase):
             return "智谱正文"
 
         env = {"ZHIPU_API_KEY": "dummy", "AI_BRIEF_CF_GATE": gate,
-               "LLM_API_KEY": "cf-key"}
+               "LLM_API_KEY": "cf-key", "AI_BRIEF_KILO": "0"}
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS.time, "sleep"), \
                 mock.patch.object(AS, "call_text_openai", fake):
@@ -412,7 +415,7 @@ class TestThreeTierChain(unittest.TestCase):
             return "兜底正文"
 
         env = {"AI_BRIEF_CF_GATE": gate, "LLM_API_KEY": "cf-key",
-               "LLM_MODEL": "cf-model"}
+               "LLM_MODEL": "cf-model", "AI_BRIEF_KILO": "0"}
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS.time, "sleep"), \
                 mock.patch.object(AS, "call_text_openai", fake):
@@ -427,7 +430,7 @@ class TestThreeTierChain(unittest.TestCase):
         gate = os.path.join(tempfile.mkdtemp(), "gate")
         fake = mock.MagicMock(side_effect=RuntimeError("down"))
         env = {"ZHIPU_API_KEY": "dummy", "AI_BRIEF_CF_GATE": gate,
-               "LLM_API_KEY": "cf-key"}
+               "LLM_API_KEY": "cf-key", "AI_BRIEF_KILO": "0"}
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS.time, "sleep"), \
                 mock.patch.object(AS, "call_text_openai", fake):
@@ -492,7 +495,8 @@ class TestThreeTierChain(unittest.TestCase):
             return "不该被调用的 CF 正文"
 
         env = {"AI_BRIEF_CF_HOURS": "20-23", "ZHIPU_API_KEY": "dummy",
-               "AI_BRIEF_CF_GATE": gate, "LLM_API_KEY": "cf-key"}
+               "AI_BRIEF_CF_GATE": gate, "LLM_API_KEY": "cf-key",
+               "AI_BRIEF_KILO": "0"}
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "datetime", _fixed_datetime(12)), \
                 mock.patch.object(AS.time, "sleep"), \
@@ -515,7 +519,7 @@ class TestThreeTierChain(unittest.TestCase):
 
         env = {"AI_BRIEF_CF_HOURS": "20-23", "ZHIPU_API_KEY": "dummy",
                "AI_BRIEF_CF_GATE": gate, "LLM_API_KEY": "cf-key",
-               "LLM_MODEL": "cf-model"}
+               "LLM_MODEL": "cf-model", "AI_BRIEF_KILO": "0"}
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "datetime", _fixed_datetime(20)), \
                 mock.patch.object(AS.time, "sleep"), \
@@ -674,7 +678,8 @@ class TestBriefMain(unittest.TestCase):
         accum = _write_accum(tmp, items)
         env = {"OUT_HTML": out, "AI_ACCUM_PATH": accum,
                "OPENROUTER_MODEL": AS.OPENROUTER_MODEL,
-               "AI_BRIEF_CF_GATE": os.path.join(tmp, "cf-day-gate")}
+               "AI_BRIEF_CF_GATE": os.path.join(tmp, "cf-day-gate"),
+               "AI_BRIEF_KILO": "0"}
         if or_key is not None:
             env["OPENROUTER_API_KEY"] = or_key
         if cf_key is not None:

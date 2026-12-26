@@ -113,14 +113,25 @@ class TestProbing(unittest.TestCase):
         self.assertFalse(MP._json_ok('解释：{"ok":true}'))
         self.assertFalse(MP._json_ok('[{"ok":true}]'))
 
-    def test_empty_content_is_not_counted_as_available(self):
+    def test_truncated_content_is_not_counted_as_available(self):
         payload = {"choices": [{"message": {"content": None},
                                 "finish_reason": "length"}]}
         with mock.patch.object(AS.urllib.request, "urlopen",
                                return_value=_Resp(payload)):
             row = MP.probe_one("openrouter", "reasoning:free")
-        self.assertEqual(row["status"], "empty")
+        self.assertEqual(row["status"], "truncated")
         self.assertEqual(row["finish_reason"], "length")
+        self.assertEqual(row["score"], 0.0)
+
+    def test_reasoning_tokens_override_non_empty_content(self):
+        payload = {"choices": [{"message": {"content": "看似正常的中文正文"},
+                                "finish_reason": "stop"}],
+                   "usage": {"completion_tokens_details": {"reasoning_tokens": 512}}}
+        with mock.patch.object(AS.urllib.request, "urlopen",
+                               return_value=_Resp(payload)):
+            row = MP.probe_one("openrouter", "a/thinking:free")
+        self.assertEqual(row["status"], "reasoning")
+        self.assertEqual(row["reasoning_tokens"], 512)
         self.assertEqual(row["score"], 0.0)
 
     def test_429_is_rate_limited_not_generic_error(self):
@@ -149,6 +160,7 @@ class TestRegistryBuild(unittest.TestCase):
             "openrouter": {"models": [{"name": "or-bad", "status": "error"}],
                            "active": []},
             "pollinations": {"models": [], "active": []},
+            "kilo": {"models": [], "active": []},
         }
         with mock.patch.object(MP, "probe_provider", side_effect=lambda p, d: rows[p]):
             data = MP.build_registry()

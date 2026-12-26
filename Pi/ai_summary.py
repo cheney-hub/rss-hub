@@ -18,6 +18,8 @@
     把可用模型、评分、延迟、额度提示与冷却写进 `ai-models.json`。生产每次调用
     都读它；文件缺失 / 损坏 / 超过 10 天未更新才回退到下面这串静态默认。
     `ZHIPU_MODELS` / `ZHIPU_MODEL` / `POLLINATIONS_MODEL` 等 env 仍可人工整链覆盖。
+  * 第 0 层（v1.34.0）：**Kilo 匿名免费网关**，无需 key、`anonymous=True` 不带任何
+    鉴权头，`AI_BRIEF_KILO=0` 一键关停；失败无重试、不碰 CF 门闩，原四层不变。
   * 第一层：**Pollinations Classic 匿名通道**，无需真实 key；402 FREE_LIMIT /
     503 按退避重试，最多 4 次。可选 `POLLINATIONS_USE_KEY=1` 切到新平台。
     2026-12-15 实测匿名档把 `openai-fast` 解析成失效别名并固定 400，这类硬 400
@@ -54,7 +56,13 @@ try:
 except ImportError:                    # Windows 单测环境：退化为无锁，不阻塞测试
     fcntl = None
 
+import ai_kilo as KILO
 import ai_model_registry as MR
+
+KILO_ENDPOINT = KILO.KILO_ENDPOINT
+KILO_MODEL = KILO.KILO_MODEL
+KILO_PATH = KILO._KILO_PATH
+KILO_TARGET = KILO.kilo_target
 
 SGT = timezone(timedelta(hours=8))  # 页面所在时区；窗口两端都按它对齐
 
@@ -104,7 +112,7 @@ _POLLINATIONS_TIMEOUT = 90
 # 最后才试 4.7，避免每次都撞限流。环境变量可整体改链或只改首选。
 ZHIPU_ENDPOINT = "https://" + "open.bigmodel.cn/api/paas/v4/"
 ZHIPU_MODEL = "glm-4.5-flash"
-ZHIPU_FALLBACK_MODELS = ("glm-4-flash", "glm-4.7-flash")
+ZHIPU_FALLBACK_MODELS = ("glm-4-flash-250414", "glm-4-flash", "glm-4.7-flash")
 _ZHIPU_MAX_TOKENS = 1200
 _ZHIPU_TEMPERATURE = 0.2
 # 三层链第三层：Cloudflare 的窗口门闩（中午/晚上各一次）与放行档位（SGT）。
@@ -112,7 +120,7 @@ CF_DAY_GATE = "/dev/shm/rss-hub/.cf-brief-day"
 CF_HOURS_DEFAULT = "11-14,20-23"
 
 PAGE_TITLE = "AI 新闻摘要 · 近四小时 RSS 新闻"
-AI_PAGE_VERSION = "1.33.3"     # 发版时随 version.py / CHANGELOG 四件套一起改
+AI_PAGE_VERSION = "1.34.0"     # 发版时随 version.py / CHANGELOG 四件套一起改
 
 SUMMARY_SYSTEM = (
     "你是一名中文新闻编辑。只依据用户给出的 RSS 新闻条目写一份中文简报，"
@@ -267,7 +275,7 @@ def clean_summary(text: Any) -> str:
 def _chat_body(model: str, system: str, prompt: str, max_tokens: int,
                temperature: Optional[float], extra_body: Optional[Dict[str, Any]],
                include_system: bool) -> Dict[str, Any]:
-    """构造聊天请求体；智谱 thinking / stream 由 extra_body 透传，不加 response_format。"""
+    """请求体；智谱 thinking / stream 由 extra_body 透传，response_format 默认不全局加。"""
     messages = []
     if include_system:
         messages.append({"role": "system", "content": system})
@@ -287,21 +295,23 @@ def call_text_openai_detailed(
         temperature: Optional[float] = None,
         extra_body: Optional[Dict[str, Any]] = None,
         include_system: bool = True, timeout: int = 60,
-        path: str = "/chat/completions") -> Tuple[str, Dict[str, Any]]:
+        path: str = "/chat/completions",
+        anonymous: bool = False) -> Tuple[str, Dict[str, Any]]:
     """同 call_text_openai，但空正文不抛错，返回 (content, meta) 供周探测记录证据。
 
-    meta 含 HTTP 响应头、finish_reason 与 usage；探测脚本据此读剩余额度与
-    是否因 length 截断。生产调用仍走 call_text_openai，行为契约保持不变。
+    meta 含响应头 / finish_reason / usage；`anonymous=True` 完全不发 Authorization /
+    HTTP-Referer / X-Title（Kilo 匿名网关带任意 Authorization 会 401）；既有契约不变。
     """
     url = base_url.rstrip("/") + path
     body = _chat_body(model, system, prompt, max_tokens, temperature,
                       extra_body, include_system)
-    req = urllib.request.Request(
-        url, data=json.dumps(body).encode("utf-8"),
-        headers={"Content-Type": "application/json",
-                 "Authorization": "Bearer %s" % api_key,
-                 "HTTP-Referer": OPENROUTER_REFERER,
-                 "X-Title": OPENROUTER_TITLE})
+    headers = {"Content-Type": "application/json"}
+    if not anonymous:
+        headers.update({"Authorization": "Bearer %s" % api_key,
+                        "HTTP-Referer": OPENROUTER_REFERER,
+                        "X-Title": OPENROUTER_TITLE})
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"),
+                                 headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = json.loads(resp.read().decode("utf-8"))
         try:
@@ -321,18 +331,20 @@ def call_text_openai(base_url: str, api_key: str, model: str, system: str,
                      extra_body: Optional[Dict[str, Any]] = None,
                      include_system: bool = True,
                      timeout: int = 60,
-                     path: str = "/chat/completions") -> str:
+                     path: str = "/chat/completions",
+                     anonymous: bool = False) -> str:
     """调 OpenAI 兼容聊天接口，返回 choices[0].message.content 原文字符串。
 
-    与旧 call_openai 的区别：不带 response_format=json_object —— 新契约要的是
-    中文正文，不是 JSON。带 OpenRouter 免费档要求的 HTTP-Referer / X-Title。
+    与旧 call_openai 的区别：默认不全局带 response_format=json_object —— 新契约
+    要的是中文正文，仅由 extra_body 按 provider 能力透传。默认带 OpenRouter 免费档
+    要求的 HTTP-Referer / X-Title；`anonymous=True` 完全不发这三项鉴权头。
     content 为 None / 非字符串 / 空白一律抛错（推理模型 token 耗尽时会这样），
     由 generate_summary 换下一层通道，绝不把空正文渲染上屏。
 
-    `temperature` / `extra_body` / `include_system` / `timeout` 都是 keyword-only：
+    `temperature` / `extra_body` / `include_system` / `timeout` / `anonymous` 均 keyword-only：
     - temperature 仅显式传入才写进 body（OpenRouter 免费模型带 0.3 会空正文）；
-    - extra_body 合并进请求体，智谱的 thinking / stream 由此传入，永远不含
-      response_format（官方仅 GLM-5.3+ 支持，传了会 1214 参数非法）；
+    - extra_body 合并进请求体，智谱 thinking / stream 由此传入，Kilo JSON 备路显式
+      开启 json_object（智谱官方仅 GLM-5.3+ 支持 response_format，传了会 1214 参数非法）；
     - include_system=False 时只发一条 user 消息（Pollinations 实测组合）；
     - timeout 供 Pollinations 长 prompt 调大到 90 秒；
     - path 供 Classic 匿名通道使用（它的 /openai 本身就是完整端点，不再拼子路径）。
@@ -341,7 +353,8 @@ def call_text_openai(base_url: str, api_key: str, model: str, system: str,
     text, _ = call_text_openai_detailed(
         base_url, api_key, model, system, prompt, max_tokens,
         temperature=temperature, extra_body=extra_body,
-        include_system=include_system, timeout=timeout, path=path)
+        include_system=include_system, timeout=timeout, path=path,
+        anonymous=anonymous)
     if not text.strip():
         # finish_reason=length / reasoning 吃光 max_tokens 时 content 可能是 None 或 ""
         raise ValueError("模型返回的 content 为空或不是文本")
@@ -822,9 +835,9 @@ def generate_summary(prompt: str, retries: int = 2, delay: int = 2,
                      ) -> Tuple[Optional[str], str, str]:
     """取摘要，返回 (正文, 模型名, 通道名)；失败返回 (None, "", "")。
 
-    生产默认链：Pollinations（匿名或可选 key 平台，硬 400 不重试）→ 动态 OpenRouter
-    免费档（注册表有可用模型且有 key 才走）→ 智谱免费链（注册表排序，静态兜底
-    4.5 → 4-flash → 4.7）→ Cloudflare（中午/晚上双窗口各一次）→ 全挂保上一期。
+    生产默认链：Kilo 匿名第 0 层（AI_BRIEF_KILO=0 可关）→ Pollinations（匿名或
+    可选 key 平台，硬 400 不重试）→ 动态 OpenRouter 免费档 → 智谱免费链（静态兜底
+    4.5 → 4-flash-250414 → 4-flash → 4.7）→ Cloudflare（双窗口各一次）→ 全挂保上一期。
     `AI_BRIEF_USE_OPENROUTER=1` 时改走保留的 OpenRouter 实验链，默认关闭。
     `openrouter_model` 仅实验链使用；前四个位置参数与老调用一致。
     """
@@ -832,6 +845,9 @@ def generate_summary(prompt: str, retries: int = 2, delay: int = 2,
         return _generate_openrouter_experimental(prompt, retries, delay,
                                                  openrouter_model)
 
+    result = KILO.call_kilo_summary(prompt)
+    if result:
+        return result
     result = _call_pollinations(prompt)
     if result:
         return result
