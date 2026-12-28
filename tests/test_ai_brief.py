@@ -396,13 +396,15 @@ class TestThreeTierChain(unittest.TestCase):
         env = {"ZHIPU_API_KEY": "dummy", "AI_BRIEF_CF_GATE": gate,
                "LLM_API_KEY": "cf-key", "AI_BRIEF_KILO": "0"}
         with mock.patch.dict(os.environ, env, clear=True), \
-                mock.patch.object(AS.time, "sleep"), \
+                mock.patch.object(AS.time, "sleep") as sleeper, \
                 mock.patch.object(AS, "call_text_openai", fake):
             result = AS.generate_summary("提示词")
         self.assertEqual(result, ("智谱正文", AS.ZHIPU_MODEL, "Zhipu"))
         self.assertEqual(seen[0], AS.POLLINATIONS_ENDPOINT)
-        self.assertEqual(seen[-1], AS.ZHIPU_ENDPOINT)  # 重试耗尽才进第二层
-        self.assertLessEqual(len(seen), 1 + AS._POLLINATIONS_MAX_RETRIES + 1)
+        self.assertEqual(seen[-1], AS.ZHIPU_ENDPOINT)  # 402 直接降级进第二层
+        self.assertEqual(len(seen), 2)  # Pollinations 仅 1 次，零重试
+        self.assertEqual(seen.count(AS.POLLINATIONS_ENDPOINT), 1)
+        sleeper.assert_not_called()
 
     def test_zhipu_without_key_skips_to_cloudflare(self):
         gate = os.path.join(tempfile.mkdtemp(), "gate")
@@ -595,23 +597,105 @@ class TestThreeTierChain(unittest.TestCase):
                                   lambda *a, **k: _FakeResp(payload)):
             self.assertIsNone(AS._call_zhipu("提示词"))
 
-    def test_pollinations_402_retries_then_success(self):
+    def test_pollinations_402_does_not_retry(self):
+        seen = []
+
+        def fake_urlopen(req, timeout=0):
+            seen.append(1)
+            raise AS.urllib.error.HTTPError(
+                req.full_url, 402, "FREE_LIMIT", {},
+                io.BytesIO(b'{"message":"Retry after 2s"}'))
+
+        with mock.patch.object(AS.urllib.request, "urlopen", fake_urlopen), \
+                mock.patch.object(AS.time, "sleep") as sleeper:
+            result = AS._call_pollinations("提示词")
+        self.assertIsNone(result)
+        self.assertEqual(len(seen), 1)
+        sleeper.assert_not_called()
+
+    def test_pollinations_402_http_error_with_retry_after_does_not_retry(self):
+        seen = []
+
+        def fake_urlopen(req, timeout=0):
+            seen.append(1)
+            raise AS.urllib.error.HTTPError(
+                req.full_url, 402, "Payment Required", {"Retry-After": "45"},
+                io.BytesIO(b'{"error":"FREE_LIMIT"}'))
+
+        with mock.patch.object(AS.urllib.request, "urlopen", fake_urlopen), \
+                mock.patch.object(AS, "_error_detail") as detail, \
+                mock.patch.object(AS.time, "sleep") as sleeper:
+            result = AS._call_pollinations("提示词")
+        self.assertIsNone(result)
+        self.assertEqual(len(seen), 1)
+        sleeper.assert_not_called()
+        detail.assert_not_called()  # 402 只读 str(exc)，不消耗 HTTPError.read()
+
+    def test_pollinations_402_payment_required_text_does_not_retry(self):
+        fake = mock.MagicMock(side_effect=RuntimeError("Payment Required: free tier exhausted"))
+        with mock.patch.object(AS, "call_text_openai", fake), \
+                mock.patch.object(AS.time, "sleep") as sleeper:
+            result = AS._call_pollinations("提示词")
+        self.assertIsNone(result)
+        self.assertEqual(fake.call_count, 1)
+        sleeper.assert_not_called()
+
+    def test_generate_summary_402_direct_degrade_does_not_consume_cf_gate(self):
+        gate = os.path.join(tempfile.mkdtemp(), "gate")
+        calls = []
+
+        def fake(base, key, model, system, prompt, **kwargs):
+            calls.append(base)
+            if base == AS.POLLINATIONS_ENDPOINT:
+                raise RuntimeError("402 FREE_LIMIT")
+            return "智谱兜底正文"
+
+        env = {"AI_BRIEF_KILO": "0", "ZHIPU_API_KEY": "dummy",
+               "AI_BRIEF_CF_GATE": gate, "LLM_API_KEY": "cf-key"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(AS, "call_text_openai", fake), \
+                mock.patch.object(AS.time, "sleep") as sleeper:
+            result = AS.generate_summary("提示词")
+        self.assertEqual(result, ("智谱兜底正文", AS.ZHIPU_MODEL, "Zhipu"))
+        self.assertEqual(calls, [AS.POLLINATIONS_ENDPOINT, AS.ZHIPU_ENDPOINT])
+        sleeper.assert_not_called()
+        self.assertFalse(os.path.exists(gate))  # 402 直接降级到智谱，CF 门闩零消耗
+
+    def test_pollinations_429_with_402_in_body_still_retries(self):
         seen = []
 
         def fake_urlopen(req, timeout=0):
             seen.append(1)
             if len(seen) == 1:
                 raise AS.urllib.error.HTTPError(
-                    req.full_url, 402, "FREE_LIMIT", {},
-                    io.BytesIO(b'{"message":"Retry after 2s"}'))
-            return _FakeResp(_payload("重试后正文"))
+                    req.full_url, 429, "TOO_MANY_REQUESTS",
+                    {"Retry-After": "3"}, io.BytesIO(b'{"hint":"402 FREE_LIMIT"}'))
+            return _FakeResp(_payload("429 后正文"))
 
         with mock.patch.object(AS.urllib.request, "urlopen", fake_urlopen), \
                 mock.patch.object(AS.time, "sleep") as sleeper:
             result = AS._call_pollinations("提示词")
-        self.assertEqual(result[0], "重试后正文")
+        self.assertEqual(result[0], "429 后正文")
         self.assertEqual(len(seen), 2)
-        self.assertGreaterEqual(sleeper.call_args[0][0], 5.0)
+        self.assertGreaterEqual(sleeper.call_args[0][0], 6.0)
+
+    def test_pollinations_502_with_402_in_body_still_retries(self):
+        seen = []
+
+        def fake_urlopen(req, timeout=0):
+            seen.append(1)
+            if len(seen) == 1:
+                raise AS.urllib.error.HTTPError(
+                    req.full_url, 502, "BAD_GATEWAY", {},
+                    io.BytesIO(b'{"hint":"402 FREE_LIMIT"}'))
+            return _FakeResp(_payload("502 后正文"))
+
+        with mock.patch.object(AS.urllib.request, "urlopen", fake_urlopen), \
+                mock.patch.object(AS.time, "sleep") as sleeper:
+            result = AS._call_pollinations("提示词")
+        self.assertEqual(result[0], "502 后正文")
+        self.assertEqual(len(seen), 2)
+        sleeper.assert_called_once()
 
     def test_pollinations_503_retries_then_success(self):
         seen = []

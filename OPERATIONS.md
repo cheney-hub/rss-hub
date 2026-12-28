@@ -1,6 +1,6 @@
 # 运维手册
 
-当前版本 **v1.34.0**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
+当前版本 **v1.34.1**（历史见 [CHANGELOG.md](CHANGELOG.md)；线上跑的是哪一版看 `curl -s …/feed.xml | grep generator`）。
 
 ## 日常操作
 
@@ -88,7 +88,7 @@ python3 tools/gen_minute_workflow.py 13
 | `JOURNAL_SNAPSHOT_KEEP_DAYS` | `3` | 快照只留最近 3 份（今天 + 前 2 天），第 4 份起每天 00:05 自动清除 |
 | `AI_TOP_N` | `20` | **只有树莓派 / 旧 AI 重点页**：每期从当日滚动池的送选前缀里挑多少条（20 条一页刚好快速看完）。模型回显选中标题并配一句话理由；理由抄了任何标题判无效。1.27.0 新增的 AI 摘要页不读它 |
 | `AI_PROMPT_TOKEN_BUDGET` | `30000` | **只有树莓派 / 旧 AI 重点页**：送选 token 预算，每条估 150 token、固定开销 500，约可送 196 条；新增 AI 摘要页固定上限 100 条，不读这个变量 |
-| `POLLINATIONS_USE_KEY` | `0` | **只有树莓派 / 新增 AI 摘要页的三层链第一层开关**：`0`（默认）= 用 Pollinations **Classic 匿名通道**（`text.pollinations.ai/openai`，model `openai-fast`，真免费、每 IP 45 秒 1 次限流；2026-12-15 后端别名失效返回硬 400，一次失败立即降级，不再 5 次空转）；`1` = 切到 `gen.pollinations.ai/v1` 新平台（需 `POLLINATIONS_API_KEY`）。**新平台按 token 计费（pollen 余额）、非免费、默认关闭**，仅为不限流的可选升级；缺 key 时自动退回匿名通道 |
+| `POLLINATIONS_USE_KEY` | `0` | **只有树莓派 / 新增 AI 摘要页的三层链第一层开关**：`0`（默认）= 用 Pollinations **Classic 匿名通道**（`text.pollinations.ai/openai`，model `openai-fast`，真免费、每 IP 45 秒 1 次限流；硬 400 与 402 FREE_LIMIT 一次失败即降级，429/503 仍退避重试，不再为 400/402 空转 5 次）；`1` = 切到 `gen.pollinations.ai/v1` 新平台（需 `POLLINATIONS_API_KEY`）。**新平台按 token 计费（pollen 余额）、非免费、默认关闭**，仅为不限流的可选升级；缺 key 时自动退回匿名通道 |
 | `POLLINATIONS_API_KEY` | 空（由 `pollinations.env` 注入） | **只有树莓派 / 三层链第一层的新平台可选 key**：`gen.pollinations.ai` 的 `sk_` key，写在 `/home/user/site/pollinations.env`（权限 600、不进仓库）。仅当 `POLLINATIONS_USE_KEY=1` 才读取；**按量计费、非免费**，默认不启用。新平台模型用 publisher/model 格式（`z-ai/glm-5.3-flash,qwen/qwen3.8-flash` 逗号降级），不用 `openai` |
 | `POLLINATIONS_MODEL` | 空（注册表或 `openai-fast`） | **只有树莓派 / v1.33.0 新增**：手动指定匿名档模型名；空则先读周更注册表，注册表不可用时回落 `openai-fast`。人工应急旋钮，不写进免费额度账本 |
 | `AI_BRIEF_KILO` | `1` | **只有树莓派 / v1.34.0 新增**：Kilo 匿名免费网关第 0 层开关，`1`（默认）= 先试 `ai-gateway.kilo.ai/api/v1`（`anonymous=True`，完全不发 Authorization / HTTP-Referer / X-Title；明确模型 `upstage/solar-mini-4-5-free`，由注册表 `kilo` 段覆盖，不用 `kilo-auto/free`），失败无重试、不碰 CF 门闩，原四层照常；`0` = 一键关停该层。热点榜备路同一开关，关闭时不记失败统计 |
@@ -409,7 +409,7 @@ SD 卡仍有极低频的非 journald 写入：`btmp` / `wtmp`（登录记录，�
 
 **生产链（默认，无需任何付费 key）**：每 4 小时整点跑一次 `ai_brief.py`，按序降级：
 ⓪ **Kilo 匿名免费网关**（`AI_BRIEF_KILO=1` 默认开；`anonymous=True` 完全不带鉴权头，明确模型 `upstage/solar-mini-4-5-free`，失败无重试、不碰 CF 门闩）→
-① **Pollinations Classic 匿名通道**（硬 400 一次失败即降级，模型可由注册表替换）→
+① **Pollinations Classic 匿名通道**（硬 400 与 402 FREE_LIMIT 一次失败即降级，429/503 仍退避重试，模型可由注册表替换）→
 ② **动态 OpenRouter 免费层**（仅 `AI_MODEL_REGISTRY` 里有可用 `:free` 模型且有 key 才走，最多 3 个）→
 ③ **智谱免费模型链**（env 未覆盖时按周更注册表评分排序，静态兜底 `glm-4.5-flash` → `glm-4-flash-250414` → `glm-4-flash` → `glm-4.7-flash`；须 `thinking:{"type":"disabled"}`，429 / 空正文换下一个）→
 ④ **Cloudflare Workers AI 兜底**（中午/晚上双窗口各一次、一天最多两次，见下）。
@@ -424,7 +424,7 @@ SD 卡仍有极低频的非 journald 写入：`btmp` / `wtmp`（登录记录，�
 | 资源 | 用途 | 额度 / 限制 / 费用性质 |
 |---|---|---|
 | Kilo 匿名明确模型 | 简报**第 0 层**与热点雷达 JSON 备路（v1.34.0 新增） | `POST https://ai-gateway.kilo.ai/api/v1/chat/completions`，明确模型 `upstage/solar-mini-4-5-free`（注册表 `kilo` 段热覆盖，绝不用 `kilo-auto/free`），12 秒超时、`max_tokens=1500`；**完全匿名**，不发 Authorization / HTTP-Referer / X-Title（带任意 Authorization 会 401）；无需 key、`AI_BRIEF_KILO=0` 一键关停；失败无重试、不碰 CF 门闩，统计只写 `kilo` provider |
-| Pollinations Classic 匿名 | 四层链**第一层**（v1.33.0 起不再是实际主力） | `POST https://text.pollinations.ai/openai`，model `openai-fast`，**真免费**，Bearer 带占位值即可；每 IP **45 秒 1 次**限流；2026-12-15 后端把别名解析成失效的 `openai/gpt-6-luna:classic` 并固定 400 BAD_REQUEST，代码对硬 400 不重试 |
+| Pollinations Classic 匿名 | 四层链**第一层**（v1.33.0 起不再是实际主力） | `POST https://text.pollinations.ai/openai`，model `openai-fast`，**真免费**，Bearer 带占位值即可；每 IP **45 秒 1 次**限流；2026-12-15 后端把别名解析成失效的 `openai/gpt-6-luna:classic` 并固定 400 BAD_REQUEST；2026-12-28 匿名档 402 FREE_LIMIT（按 IP 45 秒 1 次 / 每天 100 次）空转约 75 秒，硬 400 与 402 FREE_LIMIT 一次失败即降级，429/503 仍退避重试 |
 | Pollinations 新平台 `sk_` | 第一层**可选升级，默认关闭** | `gen.pollinations.ai/v1`，带 key 无限流，但**按 token 计费（pollen 余额）、非免费，不计入免费资源**；`POLLINATIONS_USE_KEY=1` + `POLLINATIONS_API_KEY` 才启用，模型用 publisher/model 格式（`z-ai/glm-5.3-flash,qwen/qwen3.8-flash`），缺 key 自动退回匿名 |
 | 智谱免费模型链 | 生产链**第三层，当前实际主力** | `open.bigmodel.cn/api/paas/v4/`，env 未覆盖时按周更注册表评分排序，静态兜底 `glm-4.5-flash` → `glm-4-flash-250414` → `glm-4-flash` → `glm-4.7-flash`；官方免费页每周可能增删模型，2026-12-15 实测 4.5-flash / 4.7-flash 429（1305）、4-flash 正常，而 4.5 / 4.6 / 4.7 非 flash 档也能返回正文（付费与否以官方页为准，不自动进免费链）；须 `thinking:{"type":"disabled"}`；key 空则整层跳过 |
 | 模型周更注册表 | 所有 AI 生产链的**可用性真源**（旁路数据） | `/var/lib/rss-hub-models/ai-models.json`，每周日 03:20 SGT 由 `model_probe.py` 原子写；只存模型 ID、评分、延迟、额度提示与冷却，不存 key。生产只读；缺失 / 坏 / 过期即回退静态默认，不影响出稿 |
@@ -444,11 +444,11 @@ SD 卡仍有极低频的非 journald 写入：`btmp` / `wtmp`（登录记录，�
 **日常发现免费额度没了 / 某层挂了**：看 `journalctl -u ai-brief.service`，按生产链排障：
 - 页面 `<p class="sub">` 显示 `通道 Kilo / 模型 upstage/solar-mini-4-5-free` = 第 0 层匿名通道命中；Kilo 401/429/空正文/超时不会打日志也不会重试，直接按原四层顺序降级，`/dev/shm/rss-hub/.cf-brief-day` 门闩零消耗；要临时关停设 `AI_BRIEF_KILO=0`；
 - `摘要通道：POLLINATIONS ...` / `摘要通道：智谱 ...` / `摘要通道：Cloudflare ...` = 对应层正常出正文；
-- `调用失败（...）... 降级` = 当前层失败、转下一层；全链失败 → `兜底：保留上一期页面`；
+- `调用失败（...）... 降级` = 当前层失败、转下一层；Pollinations 出现 `不可重试错误（...）` 即硬 400 或 402 FREE_LIMIT，一次失败直接降级、零 sleep、不消耗 CF 门闩；全链失败 → `兜底：保留上一期页面`；
 - 条目不足 `AI_MIN_SUMMARY_ITEMS`（默认 3）或签名未变也走保上一期；
 - 默认只在中午 11–14 / 晚上 20–23 看到 CF 调用（各一次、一天最多两次，受 `AI_BRIEF_CF_HOURS` / JSON 窗口门闩约束）；窗口外跳过且不消耗额度。显式开实验开关才会看到 `启用实验 OpenRouter 链（不建议生产）` / `换下一个模型`。
 
-**为什么这样设计**：不依赖单一免费资源，也不假设同一家的模型额度相同——Pollinations 匿名档失效后退居尝试位，OpenRouter 只从每周实测通过的 `:free` 模型里取前三个，智谱链按注册表评分/冷却排序，Cloudflare 兜底且只在中午 / 晚上双窗口放行，用「窗口门闩各一次、一天最多两次」守住免费额度。注册表是旁路数据：缺失 / 损坏 / 过期就回退静态默认，永远不让模型发现机制成为出稿单点。Gemini 因 Pi 出口 IP 在香港被 Google API 拒绝，不接入；新平台 `sk_` 按量计费、非免费，默认关不进免费清单。GitHub 与 Pi 各出各的产物，tmpfs 重启时由 `moreaix-site.service` 的 `Wants` 立即补页、下一档 timer 再刷新。上游免费政策不可控，但这套链只影响“新页是否刷新”，不影响订阅与设备轮播。
+**为什么这样设计**：不依赖单一免费资源，也不假设同一家的模型额度相同——Pollinations 匿名档硬 400 与 402 FREE_LIMIT 一次失败即降级，429/503 仍退避重试，失效或撞免费额度时退居尝试位，OpenRouter 只从每周实测通过的 `:free` 模型里取前三个，智谱链按注册表评分/冷却排序，Cloudflare 兜底且只在中午 / 晚上双窗口放行，用「窗口门闩各一次、一天最多两次」守住免费额度。注册表是旁路数据：缺失 / 损坏 / 过期就回退静态默认，永远不让模型发现机制成为出稿单点。Gemini 因 Pi 出口 IP 在香港被 Google API 拒绝，不接入；新平台 `sk_` 按量计费、非免费，默认关不进免费清单。GitHub 与 Pi 各出各的产物，tmpfs 重启时由 `moreaix-site.service` 的 `Wants` 立即补页、下一档 timer 再刷新。上游免费政策不可控，但这套链只影响“新页是否刷新”，不影响订阅与设备轮播。
 
 > 上表只说 `Pi/` 这一套。**Kindle 看板是另一个项目**（`kindle/`，有自己独立的 `deploy.sh`
 > 与 `kindle-screen.{path,service}`），它不参与这条轮播节拍，只在 `feed.xml` 被重写时

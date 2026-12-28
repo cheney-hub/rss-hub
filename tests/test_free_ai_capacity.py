@@ -126,20 +126,28 @@ class TestPollinationsHardFailure(unittest.TestCase):
             self.assertIsNone(AS._call_pollinations("提示词"))
         self.assertEqual(len(calls), 1)
 
-    def test_402_free_limit_still_retries_and_succeeds(self):
+    def test_402_free_limit_does_not_retry(self):
         calls = []
 
         def fake_urlopen(req, timeout=0):
             calls.append(1)
-            if len(calls) == 1:
-                raise _http_error(402, '{"error":{"message":"Retry after 1s"}}')
-            return _FakeResp(_payload("退避后正文"))
+            raise _http_error(402, '{"error":{"message":"Retry after 1s"}}')
 
         with mock.patch.object(AS.urllib.request, "urlopen", fake_urlopen), \
-                mock.patch.object(AS.time, "sleep"):
+                mock.patch.object(AS.time, "sleep") as sleeper:
             result = AS._call_pollinations("提示词")
-        self.assertEqual(result[0], "退避后正文")
-        self.assertEqual(len(calls), 2)
+        self.assertIsNone(result)
+        self.assertEqual(len(calls), 1)
+        sleeper.assert_not_called()
+
+    def test_runtime_error_402_free_limit_does_not_retry(self):
+        fake = mock.MagicMock(side_effect=RuntimeError("402 FREE_LIMIT"))
+        with mock.patch.object(AS, "call_text_openai", fake), \
+                mock.patch.object(AS.time, "sleep") as sleeper:
+            result = AS._call_pollinations("提示词")
+        self.assertIsNone(result)
+        self.assertEqual(fake.call_count, 1)
+        sleeper.assert_not_called()
 
 
 class TestHotRadarFreeChain(unittest.TestCase):

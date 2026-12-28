@@ -20,8 +20,8 @@
     `ZHIPU_MODELS` / `ZHIPU_MODEL` / `POLLINATIONS_MODEL` 等 env 仍可人工整链覆盖。
   * 第 0 层（v1.34.0）：**Kilo 匿名免费网关**，无需 key、`anonymous=True` 不带任何
     鉴权头，`AI_BRIEF_KILO=0` 一键关停；失败无重试、不碰 CF 门闩，原四层不变。
-  * 第一层：**Pollinations Classic 匿名通道**，无需真实 key；402 FREE_LIMIT /
-    503 按退避重试，最多 4 次。可选 `POLLINATIONS_USE_KEY=1` 切到新平台。
+  * 第一层：**Pollinations Classic 匿名通道**，无需真实 key；硬 400 与 402 FREE_LIMIT
+    一次失败即降级，429/503 仍退避重试（最多 4 次）。可选 `POLLINATIONS_USE_KEY=1` 切新平台。
     2026-12-15 实测匿名档把 `openai-fast` 解析成失效别名并固定 400，这类硬 400
     一次失败即降级，避免每轮白等 30 秒；注册表若发现新可用模型会自动顶上。
   * 第二层：**动态 OpenRouter 免费档**（仅注册表里有可用 `:free` 模型且有 key 才走），
@@ -104,7 +104,7 @@ POLLINATIONS_KEY_MODEL = "z-ai/glm-5.3-flash,qwen/qwen3.8-flash"
 POLLINATIONS_PLACEHOLDER_KEY = "pollinations"  # 非空占位串，网关忽略，非真实 key
 _POLLINATIONS_MAX_TOKENS = 1200
 _POLLINATIONS_TEMPERATURE = 0.3          # 实测不产生空正文
-_POLLINATIONS_MAX_RETRIES = 4            # 首次 + 最多 4 次重试（402/503 退避）
+_POLLINATIONS_MAX_RETRIES = 4            # 首次 + 最多 4 次重试（429/503 退避，400/402 直接降级）
 _POLLINATIONS_TIMEOUT = 90
 # 三层链第二层：智谱免费 Flash 链（OpenAI 兼容端点）。
 # 2026-12-15 实测：4.7 免费档持续 429（1305 访问量过大），4.5 / 4-flash 均正常
@@ -120,7 +120,7 @@ CF_DAY_GATE = "/dev/shm/rss-hub/.cf-brief-day"
 CF_HOURS_DEFAULT = "11-14,20-23"
 
 PAGE_TITLE = "AI 新闻摘要 · 近四小时 RSS 新闻"
-AI_PAGE_VERSION = "1.34.0"     # 发版时随 version.py / CHANGELOG 四件套一起改
+AI_PAGE_VERSION = "1.34.1"     # 发版时随 version.py / CHANGELOG 四件套一起改
 
 SUMMARY_SYSTEM = (
     "你是一名中文新闻编辑。只依据用户给出的 RSS 新闻条目写一份中文简报，"
@@ -407,12 +407,18 @@ def _error_detail(exc: Exception) -> str:
 
 
 def _pollinations_retryable(exc: Exception) -> bool:
-    """硬 400（别名失效 / 参数非法）不重试：同一请求重试五次也只会同样失败。
+    """硬 400（别名失效 / 参数非法）与 402 FREE_LIMIT 一次失败即降级。
 
-    402/429/503 仍走原有退避；其它网络抖动也照旧重试。2026-12-15 线上
-    `openai-fast` 被后端解析成失效别名，每轮白等 30 秒，这里直接砍掉。
+    429/502/503 与其它网络抖动仍走原有退避；402 只读 str(exc)，不读 body，
+    避免耗尽同一 HTTPError 的 read() 或误伤 429/503 响应体。2026-12-15 线上
+    `openai-fast` 失效别名曾每轮白等 30 秒，2026-12-28 402 又空转约 75 秒。
     """
-    if getattr(exc, "code", None) == 400:
+    code = getattr(exc, "code", None)
+    if code in (400, 402):
+        return False
+    # 402 只读 str(exc)：HTTPError.__str__ 恒含 "HTTP Error 402: Payment Required"。
+    if code not in (429, 502, 503) and re.search(
+            r"(?<!\d)402(?!\d)|FREE[ _]LIMIT|PAYMENT[ _]REQUIRED", str(exc), re.I):
         return False
     detail = _error_detail(exc)
     bad = ("BAD_REQUEST", "Invalid model or alias", "invalid_request_error")
@@ -835,9 +841,9 @@ def generate_summary(prompt: str, retries: int = 2, delay: int = 2,
                      ) -> Tuple[Optional[str], str, str]:
     """取摘要，返回 (正文, 模型名, 通道名)；失败返回 (None, "", "")。
 
-    生产默认链：Kilo 匿名第 0 层（AI_BRIEF_KILO=0 可关）→ Pollinations（匿名或
-    可选 key 平台，硬 400 不重试）→ 动态 OpenRouter 免费档 → 智谱免费链（静态兜底
-    4.5 → 4-flash-250414 → 4-flash → 4.7）→ Cloudflare（双窗口各一次）→ 全挂保上一期。
+    生产默认链：Kilo 匿名第 0 层（AI_BRIEF_KILO=0 可关）→ Pollinations（硬 400 与
+    402 FREE_LIMIT 一次失败即降级，429/503 仍退避重试）→ 动态 OpenRouter 免费档 →
+    智谱免费链 → Cloudflare（双窗口各一次）→ 全挂保上一期。
     `AI_BRIEF_USE_OPENROUTER=1` 时改走保留的 OpenRouter 实验链，默认关闭。
     `openrouter_model` 仅实验链使用；前四个位置参数与老调用一致。
     """

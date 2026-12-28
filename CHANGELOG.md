@@ -6,6 +6,13 @@
 每次改动都在这里记一条。**改排版必须重跑 `tools/golden_snapshot.py --write` 更新行为基线**，
 并把「改了什么、为什么」写在这份文件里——否则下次没人知道基线是被谁动的。
 
+## [1.34.1] - 2026-12-28
+
+### 修订：Pollinations 402 直接降级，消除免费层空转
+- **现象**：2026-12-28 12:00 Kilo 匿名第 0 层偶发失败后，Pollinations 匿名通道 5 次尝试空转约 75 秒：`502(等2.0s) → 503(等13.7s) → 402(等29.0s) → 502(等8.0s) → 402`。402 是匿名档按 IP 45 秒 1 次 / 每天 100 次的免费额度限流（`FREE_LIMIT` + `Retry-After`），在生产已有 Kilo / 动态 OpenRouter / 智谱 / Cloudflare 互备的前提下，为 402 等待 45 秒收益低、空转成本高。
+- **修复**：`Pi/ai_summary.py` 仅改 `_pollinations_retryable()`：新增 `code == 402` 不重试，并在 `code not in (429, 502, 503)` 时只读 `str(exc)` 判定 `(?<!\d)402(?!\d)` / `FREE[ _]LIMIT` / `PAYMENT[ _]REQUIRED`，覆盖 `RuntimeError("402 FREE_LIMIT")` 与 HTTPError 402 的 reason/body；不调用 `_error_detail()` 以免耗尽同一 HTTPError 的 `read()` 或误伤 429/503 响应体。硬 400 判定、429/502/503 与其余网络抖动的原退避逻辑、`_pollinations_wait()`、`_POLLINATIONS_MAX_RETRIES` 与 `_call_pollinations()` 重试结构全部不变；Kilo 第 0 层、CF 双窗口门闩与 `tests/golden.txt` 零改动。
+- **测试与发版**：升级 `test_pollinations_402_retries_then_success` → `test_pollinations_402_does_not_retry`、`test_402_free_limit_still_retries_and_succeeds` → `test_402_free_limit_does_not_retry`（均断言 1 次调用、零 sleep、返回 None），收紧 `test_pollinations_failure_goes_to_zhipu` 为 Pollinations 仅 1 次调用；新增 6 例覆盖 HTTPError 402 带 `Retry-After`、`RuntimeError("402 FREE_LIMIT")`、`Payment Required` 文本、402 直接降级且不消耗 CF 门闩以及 429/502/503 仍可重试。用例数 882 → 888；版本锚点、四页脚、`feed.xml` generator、`AI_PAGE_VERSION` 同步 1.34.1；五项门禁全绿。
+
 ## [1.34.0] - 2026-12-26
 
 ### 新增：Kilo 匿名免费通道与周探测假阳性修正
