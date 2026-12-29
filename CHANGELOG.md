@@ -6,6 +6,14 @@
 每次改动都在这里记一条。**改排版必须重跑 `tools/golden_snapshot.py --write` 更新行为基线**，
 并把「改了什么、为什么」写在这份文件里——否则下次没人知道基线是被谁动的。
 
+## [1.34.2] - 2026-12-28
+
+### 修订：Kilo 同池备用域名 + BlockRun 匿名备路
+- **Kilo 双域名**：`Pi/ai_kilo.py` 新增 `KILO_ALT_ENDPOINT = "https://" + "api.kilo.ai/api/gateway/v1"` 与 `kilo_endpoints()`；`_call_kilo_raw()` 在主域失败后无 sleep 直切同池备域，仍不重试、不碰 CF 门闩，简报第 0 层与热点雷达 JSON 备路共享，`kilo_target()` 三元组契约与匿名请求头零改动。
+- **BlockRun 匿名备路**：新增 `Pi/ai_blockrun.py`（`AI_BRIEF_BLOCKRUN=1` 默认开、`0` 一键关停；`AI_BLOCKRUN_MODEL` 可覆盖，默认 `nvidia/nemotron-3.5-lightning`），在 `generate_summary()` 中排在 Pollinations 之后、动态 OpenRouter 之前；匿名请求、`finish_reason=length` 或空正文判废、不重试不 sleep、不碰 CF 门闩，按响应 `model` 字段（免费池可能代答）记 `blockrun` provider 统计。实测该模型有 `reasoning_tokens=249` 仍正常出中文正文，因此生产判废以 `finish_reason=length` / 空正文为准，`reasoning_tokens` 仅写入判废诊断信息，与周探测期的严格判废口径区分；生产 100 条长 prompt 实测 reasoning 达 899、`max_tokens=1800` 被吃光，据此把预算提到 3200、超时 60 秒。
+- **部署与文档**：`Pi/deploy.sh` 白名单纳入 `ai_blockrun.py`；`call_text_openai_detailed()` 的 meta 增量返回响应 `model` 字段；`OPERATIONS.md` 参数表补 `AI_BRIEF_BLOCKRUN` / `AI_BLOCKRUN_MODEL`。
+- **测试与发版**：新增 `tests/test_qa_kilo_blockrun_342.py`（12 例），既有 Kilo / QA 402 / 热点序列断言按新链升级（不放宽静默条件），用例数 898 → 910；版本锚点、四页脚、`feed.xml` generator、`AI_PAGE_VERSION` 同步 1.34.2；`tests/golden.txt` 未动，五项门禁全绿。
+
 ## [1.34.1] - 2026-12-28
 
 ### 修订：Pollinations 402 直接降级，消除免费层空转

@@ -1,6 +1,6 @@
 """OpenRouter 实验链测试：从 test_ai_brief.py 拆出的 11 个用例。
 
-原文件承载生产三层链与通用 call_text_openai 契约，行数逼近单文件硬上限；
+原文件承载生产免费多级链与通用 call_text_openai 契约，行数逼近单文件硬上限；
 本文件只收 AI_BRIEF_USE_OPENROUTER: "1" 的实验路径，断言逐字保留。
 自带 setUpModule 放开 CF 日门闩，保证单独运行本文件时不依赖真实时钟。
 """

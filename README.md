@@ -147,7 +147,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── audit_source_dates.py   # 源时间戳体检：逐个源量它的发布时间能不能信
 │   ├── gate_contracts.py        # 跨文件契约：版本 / workflow 调参 / timer 节拍 / 用例数 ↔ 文档 / 快照目录
 │   └── sim_rotate.py            # 24 小时轮播仿真（新鲜度 / 覆盖率 / 名次 / 落后片数）
-├── tests/                   # 898 个用例，零依赖、不联网（数量由门禁核对，别手改）
+├── tests/                   # 910 个用例，零依赖、不联网（数量由门禁核对，别手改）
 │   ├── test_arrival.py      #   27 例：时间不可信的排序修正（失真源 + 无源时间 + 未来时间三类，谁算「首次见到」、记忆链不断、污染首见丢弃）
 │   ├── test_audit_source_dates.py # 14 例：源时间戳体检判据（共用时钟 / 逐条改时间 / 未来时间 / 时钟偏差容忍）
 │   ├── test_core.py         #   59 例：抓取与序列化的核心行为（清洗、去重、解析、轮播稳态、workflow 参数契约）
@@ -172,6 +172,7 @@ feeds.txt ──► build_feed.py ──► docs/feed.xml ──► GitHub Pages
 │   ├── test_kilo_anonymous.py # 22 例：Kilo 匿名第 0 层与周探测修正（anonymous 不带鉴权头、第 0 层成功三元组、401/429/空/超时/AI_BRIEF_KILO=0 时原四层顺序与次数不变且 CF 门闩零消耗、推广残留清洗、provider 统计隔离、热点雷达 JSON 模式与 parse_radar_json 同门槛、PROBE_MAX_TOKENS/600s 预算/reasoning/truncated 判废优先级、黑名单与噪声过滤、注册表模型名真源一致）
 │   ├── test_qa_kilo_boundaries.py # 11 例：QA 独立边界回归（签名前六位置参数与 keyword-only anonymous、H3 行数与 ai_kilo 无循环导入/重试/sleep/CF 门闩、关停完全静默含统计、实验链不插 Kilo、第 0 层五类失败与原四层逐项等价及 CF 门闩一致、无 key/脏 JSON 热点备路、response_format 通道隔离、周探测 _DEADLINE 多次 build_registry 不残留）
 │   ├── test_qa_pollinations_402_boundaries.py # 10 例：QA 独立边界回归（402 各变体不重试、1402/4020ms/40200 数字边界不误伤、429/502/503 的 code 守卫压过响应体 402、HTTPError.read() 未被耗尽与失败统计只写一次、Kilo 成功不触达 Pollinations、实验链隔离、退避参数零改动）
+│   ├── test_qa_kilo_blockrun_342.py # 12 例：QA 独立边界回归（v1.34.2 Kilo 主域 401/429 切同池备域、双域全挂降级、热点 JSON 备域匿名头、Pollinations 402 后 BlockRun 命中且零 sleep 与 CF 门闩零消耗、reasoning_tokens 诊断不误杀、length/空正文判废、代答模型统计、AI_BRIEF_BLOCKRUN=0 静默、版本锚点）
 │   ├── test_free_ai_capacity.py #  9 例：免费算力通道（智谱 4.5→4-flash-250414→4-flash→4.7 默认顺序与 env 整链/首选覆盖、429 换下一模型、全链失败才降级、成功不碰 CF 门闩、Pollinations 硬 400 与 402 FREE_LIMIT 一次失败即降级而 429/503 仍退避重试、热点榜第二免费模型恢复 AI 模式）
 │   ├── test_ai_model_registry.py # 12 例：模型周更注册表（缺失/损坏/schema 不符/过期回退静态链、评分排序、冷却跳过与到期恢复、成功回写不改 generated_at、429 冷却、新模型创建、缺目录安全失败）
 │   ├── test_model_probe.py # 15 例：每周模型探测（智谱免费基线/黑名单与 OpenRouter :free 噪声过滤、reasoning/truncated/空正文/429/严格 JSON 判废、额度响应头、请求口径、注册表汇总、代码内巡检报告与 dry-run 不落盘）
@@ -437,8 +438,9 @@ python3 build_feed.py
 ## 免费资源类型与维护方式（简述）
 
 1.27.0 新增的 AI 摘要页（`moreaix.com/rss/ai-brief.html`，每 4 小时整点）走**周更注册表驱动的生产链**（v1.34.0）：
-⓪ **Kilo 匿名免费网关**（`AI_BRIEF_KILO=1` 默认开、设 `0` 一键关停；完全不带 Authorization / HTTP-Referer / X-Title，明确模型 `upstage/solar-mini-4-5-free` 由注册表 `kilo` 段覆盖；失败无重试、不碰 CF 门闩）→
+⓪ **Kilo 匿名免费网关**（`AI_BRIEF_KILO=1` 默认开、设 `0` 一键关停；完全不带 Authorization / HTTP-Referer / X-Title，明确模型 `upstage/solar-mini-4-5-free` 由注册表 `kilo` 段覆盖；主域失败无 sleep 直切同池备域 `api.kilo.ai/api/gateway/v1`，不碰 CF 门闩）→
 ① **Pollinations Classic 匿名**（硬 400 与 402 FREE_LIMIT 一次失败即降级，429/503 仍退避重试；模型可由注册表顶替）→
+①′ **BlockRun 匿名免费备路**（v1.34.2，`AI_BRIEF_BLOCKRUN=1` 默认开、`0` 关停；`nvidia/nemotron-3.5-lightning`，`finish_reason=length` / 空正文判废、无重试、不碰 CF 门闩）→
 ② **动态 OpenRouter 免费档**（仅注册表有可用 `:free` 模型且有 key 才走，最多 3 个，不碰 CF 额度）→
 ③ **智谱免费模型链**（env 未覆盖时按注册表评分排序，静态兜底 `glm-4.5-flash` → `glm-4-flash-250414` → `glm-4-flash` → `glm-4.7-flash`；429 / 空正文换下一个）→
 ④ **Cloudflare Workers AI 兜底**（10,000 Neurons/天，中午 / 晚上双窗口各一次、一天最多两次）。
@@ -491,7 +493,7 @@ key 只在 `/home/user/site/zhipu.env`、`/home/user/site/pollinations.env`、`/
 改动代码前后跑这三条，全绿再提交（完整标准见 [CODE_REVIEW.md](CODE_REVIEW.md)）：
 
 ```bash
-python3 -m unittest discover -s tests -v    # 单测：898 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检、Kilo 匿名通道、QA 独立边界回归、免费算力通道、模型周更注册表、热点榜、英文落地页意见系统、SEO 关键词契约）
+python3 -m unittest discover -s tests -v    # 单测：910 个用例（含分层契约、行为基线、轮播边界、清洗边界、门禁自检、Kilo 匿名通道、QA 独立边界回归、免费算力通道、模型周更注册表、热点榜、英文落地页意见系统、SEO 关键词契约）
 python3 tools/review_check.py               # 审查门禁：文件/函数超限、裸 except、生成物漂移、文档脱节、版本号
 python3 tools/check_secrets.py              # 凭据扫描
 ```

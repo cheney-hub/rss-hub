@@ -62,7 +62,7 @@ def _fallback(out, reason, window, count):
 
 
 def main():
-    """当日池 → 近 4 小时窗口 → 三层链摘要（Pollinations→智谱→CF）→ 独立页，恒返回 0。"""
+    """当日池 → 近 4 小时窗口 → 匿名/免费多级摘要链 → 独立页，恒返回 0。"""
     out = os.environ.get("OUT_HTML", DEFAULT_OUT)
     accum_path = os.environ.get("AI_ACCUM_PATH", AD.DEFAULT_ACCUM_PATH)
     experimental = os.environ.get("AI_BRIEF_USE_OPENROUTER", "0").strip() == "1"
@@ -72,10 +72,10 @@ def main():
     now = datetime.now(AS.SGT)
     recent = AS.filter_recent_items(items, now=now)
     window = AS.window_label(now)
-    _log("窗口 %s · 当日缓存 %d 条 · 窗口内 %d 条 · 通道模式 %s（实验模型 %s）"
+    _log("窗口 %s · 当日缓存 %d 条 · 窗口内 %d 条 · 通道模式 %s"
          % (window, len(items), len(recent),
-            "OpenRouter 实验链" if experimental else "Pollinations→智谱→CF 三层链",
-            or_model))
+            "OpenRouter 实验链" if experimental
+            else "Kilo→Pollinations→BlockRun→OpenRouter→智谱→CF 免费链"))
     if now.hour < AS.SUMMARY_WINDOW_HOURS:
         _log("跨零点：当日缓存只覆盖 00:00 起，按实际可用窗口处理（不取昨日缓存）")
     if len(recent) < AS.MIN_SUMMARY_ITEMS:
@@ -94,7 +94,7 @@ def main():
     text, model, route = AS.generate_summary(
         prompt, AD._LLM_RETRIES, AD._LLM_RETRY_DELAY, or_model)
     if not text:
-        _fallback(out, "Pollinations / 智谱 / Cloudflare 三层均未产出摘要",
+        _fallback(out, "Kilo / Pollinations / BlockRun / OpenRouter / 智谱 / Cloudflare 均未产出摘要",
                   window, len(recent))
         return 0
     _atomic_write_brief(out, AS.render_summary_html(

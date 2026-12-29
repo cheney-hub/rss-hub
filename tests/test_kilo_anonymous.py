@@ -15,6 +15,7 @@ from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "Pi"))
+import ai_blockrun as BLOCKRUN  # noqa: E402
 import ai_kilo as KILO  # noqa: E402
 import ai_model_registry as MR  # noqa: E402
 import ai_summary as AS  # noqa: E402
@@ -138,9 +139,11 @@ class TestTierZero(unittest.TestCase):
 
         def fake_urlopen(req, timeout=0):
             bases.append(req.full_url)
-            if req.full_url.startswith(KILO.KILO_ENDPOINT):
+            if req.full_url.startswith(KILO.KILO_ENDPOINT) or \
+                    req.full_url.startswith(KILO.KILO_ALT_ENDPOINT):
                 raise _error(401, "unauthorized")
-            if req.full_url.startswith(AS.POLLINATIONS_ENDPOINT):
+            if req.full_url.startswith(AS.POLLINATIONS_ENDPOINT) or \
+                    req.full_url.startswith(BLOCKRUN.BLOCKRUN_ENDPOINT):
                 raise _error(400, '{"error":{"code":"BAD_REQUEST"}}')
             return _Resp(_payload("智谱正文"))
 
@@ -150,10 +153,12 @@ class TestTierZero(unittest.TestCase):
                 mock.patch.object(AS.time, "sleep") as sleep:
             result = AS.generate_summary("提示词")
         self.assertEqual(result, ("智谱正文", "glm-4.5-flash", "Zhipu"))
-        self.assertEqual(len(bases), 3)
+        self.assertEqual(len(bases), 5)
         self.assertTrue(bases[0].startswith(KILO.KILO_ENDPOINT))
-        self.assertTrue(bases[1].startswith(AS.POLLINATIONS_ENDPOINT))
-        self.assertTrue(bases[2].startswith(AS.ZHIPU_ENDPOINT))
+        self.assertTrue(bases[1].startswith(KILO.KILO_ALT_ENDPOINT))
+        self.assertTrue(bases[2].startswith(AS.POLLINATIONS_ENDPOINT))
+        self.assertTrue(bases[3].startswith(BLOCKRUN.BLOCKRUN_ENDPOINT))
+        self.assertTrue(bases[4].startswith(AS.ZHIPU_ENDPOINT))
         sleep.assert_not_called()
         self.assertFalse(os.path.exists(self.gate))
 
@@ -163,7 +168,8 @@ class TestTierZero(unittest.TestCase):
 
             def fake_urlopen(req, timeout=0, first=first):
                 bases.append(req.full_url)
-                if len(bases) == 1:
+                if req.full_url.startswith(KILO.KILO_ENDPOINT) or \
+                        req.full_url.startswith(KILO.KILO_ALT_ENDPOINT):
                     if isinstance(first, Exception):
                         raise first
                     return first
@@ -175,7 +181,7 @@ class TestTierZero(unittest.TestCase):
                 result = AS.generate_summary("提示词")
             self.assertEqual(result, ("Pollinations 正文", AS.POLLINATIONS_MODEL,
                                       "Pollinations"))
-            self.assertEqual(len(bases), 2)
+            self.assertEqual(len(bases), 3)
             sleep.assert_not_called()
 
     def test_timeout_then_cf_gate_consumed_exactly_once(self):
@@ -183,7 +189,8 @@ class TestTierZero(unittest.TestCase):
 
         def fake_urlopen(req, timeout=0):
             bases.append(req.full_url)
-            if req.full_url.startswith(KILO.KILO_ENDPOINT):
+            if req.full_url.startswith(KILO.KILO_ENDPOINT) or \
+                    req.full_url.startswith(KILO.KILO_ALT_ENDPOINT):
                 raise TimeoutError("kilo timeout")
             if "api.cloudflare.com" in req.full_url:
                 return _Resp(_payload("CF 正文"))
@@ -196,7 +203,8 @@ class TestTierZero(unittest.TestCase):
                 mock.patch.object(AS.time, "sleep"):
             result = AS.generate_summary("提示词")
         self.assertEqual(result, ("CF 正文", "cf-model", "Cloudflare"))
-        self.assertEqual(len(bases), 3)  # Kilo 1 + Pollinations 硬 400 不重试 1 + CF 1
+        # Kilo 双域各 1 + Pollinations 硬 400 不重试 1 + BlockRun 1 + CF 1
+        self.assertEqual(len(bases), 5)
         with open(self.gate, encoding="utf-8") as handle:
             state = json.load(handle)
         self.assertEqual(state["used"], ["00-23"])

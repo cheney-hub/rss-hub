@@ -804,7 +804,7 @@ class TestBriefMain(unittest.TestCase):
         self.assertIn(AS.CANONICAL, page)
 
     def test_main_ignores_openrouter_key_by_default(self):
-        # 生产默认根本不看 OpenRouter key：即使配了也只走三层链第一层
+        # 生产默认不看 OpenRouter key：即使配了也不会走动态 OpenRouter 层
         tmp = tempfile.mkdtemp()
         out, env, _ = self._setup(tmp, or_key="or-key")
         fake = mock.MagicMock(return_value="生产摘要")

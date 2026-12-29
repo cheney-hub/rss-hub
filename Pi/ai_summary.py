@@ -18,10 +18,13 @@
     把可用模型、评分、延迟、额度提示与冷却写进 `ai-models.json`。生产每次调用
     都读它；文件缺失 / 损坏 / 超过 10 天未更新才回退到下面这串静态默认。
     `ZHIPU_MODELS` / `ZHIPU_MODEL` / `POLLINATIONS_MODEL` 等 env 仍可人工整链覆盖。
-  * 第 0 层（v1.34.0）：**Kilo 匿名免费网关**，无需 key、`anonymous=True` 不带任何
-    鉴权头，`AI_BRIEF_KILO=0` 一键关停；失败无重试、不碰 CF 门闩，原四层不变。
+  * 第 0 层（v1.34.0 / v1.34.2）：**Kilo 匿名免费网关**，无需 key、`anonymous=True`
+    不带任何鉴权头，主域失败直切同池备域；`AI_BRIEF_KILO=0` 一键关停；失败无重试、
+    不碰 CF 门闩，原链不变。
   * 第一层：**Pollinations Classic 匿名通道**，无需真实 key；硬 400 与 402 FREE_LIMIT
     一次失败即降级，429/503 仍退避重试（最多 4 次）。可选 `POLLINATIONS_USE_KEY=1` 切新平台。
+  * 第一层之后（v1.34.2）：**BlockRun 匿名免费备路**， Pollinations 402 之后一次直调，
+    `AI_BRIEF_BLOCKRUN=0` 可关；`finish_reason=length` / 空正文判废，不重试不碰 CF 门闩。
     2026-12-15 实测匿名档把 `openai-fast` 解析成失效别名并固定 400，这类硬 400
     一次失败即降级，避免每轮白等 30 秒；注册表若发现新可用模型会自动顶上。
   * 第二层：**动态 OpenRouter 免费档**（仅注册表里有可用 `:free` 模型且有 key 才走），
@@ -56,13 +59,12 @@ try:
 except ImportError:                    # Windows 单测环境：退化为无锁，不阻塞测试
     fcntl = None
 
+import ai_blockrun as BLOCKRUN
 import ai_kilo as KILO
 import ai_model_registry as MR
 
-KILO_ENDPOINT = KILO.KILO_ENDPOINT
-KILO_MODEL = KILO.KILO_MODEL
-KILO_PATH = KILO._KILO_PATH
-KILO_TARGET = KILO.kilo_target
+KILO_ENDPOINT, KILO_MODEL, KILO_PATH, KILO_TARGET = (
+    KILO.KILO_ENDPOINT, KILO.KILO_MODEL, KILO._KILO_PATH, KILO.kilo_target)
 
 SGT = timezone(timedelta(hours=8))  # 页面所在时区；窗口两端都按它对齐
 
@@ -93,7 +95,7 @@ OPENROUTER_REFERER = "https://" + "moreaix.com/"
 OPENROUTER_TITLE = "rss-hub"
 CANONICAL = "https://" + "moreaix.com/rss/ai-brief.html"
 
-# 三层链第一层：Pollinations。域名拆开写，避开 H5 的 https://域名 硬编码门禁。
+# 匿名 Pollinations（Kilo 之后）：域名拆开写，避开 H5 的 https://域名 硬编码门禁。
 POLLINATIONS_ENDPOINT = "https://" + "text.pollinations.ai/openai"
 POLLINATIONS_KEY_ENDPOINT = "https://" + "gen.pollinations.ai"
 POLLINATIONS_KEY_PATH = "/v1/chat/completions"  # 根路径直拼，不是 /openai
@@ -106,7 +108,7 @@ _POLLINATIONS_MAX_TOKENS = 1200
 _POLLINATIONS_TEMPERATURE = 0.3          # 实测不产生空正文
 _POLLINATIONS_MAX_RETRIES = 4            # 首次 + 最多 4 次重试（429/503 退避，400/402 直接降级）
 _POLLINATIONS_TIMEOUT = 90
-# 三层链第二层：智谱免费 Flash 链（OpenAI 兼容端点）。
+# 智谱免费 Flash 链（OpenAI 兼容端点，动态 OpenRouter 之后）。
 # 2026-12-15 实测：4.7 免费档持续 429（1305 访问量过大），4.5 / 4-flash 均正常
 # 返回中文正文；官方模型页把两者都标为「免费文本模型」。首选 4.5，其次 4-flash，
 # 最后才试 4.7，避免每次都撞限流。环境变量可整体改链或只改首选。
@@ -115,12 +117,12 @@ ZHIPU_MODEL = "glm-4.5-flash"
 ZHIPU_FALLBACK_MODELS = ("glm-4-flash-250414", "glm-4-flash", "glm-4.7-flash")
 _ZHIPU_MAX_TOKENS = 1200
 _ZHIPU_TEMPERATURE = 0.2
-# 三层链第三层：Cloudflare 的窗口门闩（中午/晚上各一次）与放行档位（SGT）。
+# Cloudflare 窗口门闩（生产链末层，中午/晚上各一次）与放行档位（SGT）。
 CF_DAY_GATE = "/dev/shm/rss-hub/.cf-brief-day"
 CF_HOURS_DEFAULT = "11-14,20-23"
 
 PAGE_TITLE = "AI 新闻摘要 · 近四小时 RSS 新闻"
-AI_PAGE_VERSION = "1.34.1"     # 发版时随 version.py / CHANGELOG 四件套一起改
+AI_PAGE_VERSION = "1.34.2"     # 发版时随 version.py / CHANGELOG 四件套一起改
 
 SUMMARY_SYSTEM = (
     "你是一名中文新闻编辑。只依据用户给出的 RSS 新闻条目写一份中文简报，"
@@ -321,7 +323,7 @@ def call_text_openai_detailed(
     choice = data["choices"][0]
     raw = choice.get("message", {}).get("content", "")
     meta = {"headers": headers, "finish_reason": choice.get("finish_reason", ""),
-            "usage": data.get("usage")}
+            "usage": data.get("usage"), "model": data.get("model", "")}
     return (raw if isinstance(raw, str) else ""), meta
 
 
@@ -464,7 +466,7 @@ def _pollinations_target() -> Tuple[str, str, str, str, str]:
 
 
 def _call_pollinations(prompt: str) -> Optional[Tuple[str, str, str]]:
-    """三层链第一层：匿名 Pollinations，最多 4 次重试，body 只有一条 user 消息。"""
+    """匿名 Pollinations（Kilo 之后），最多 4 次重试，body 只有一条 user 消息。"""
     base, key, model, path, label = _pollinations_target()
     attempts = 1 + _POLLINATIONS_MAX_RETRIES
     for attempt in range(1, attempts + 1):
@@ -524,7 +526,7 @@ def _zhipu_models() -> List[str]:
 
 
 def _call_zhipu(prompt: str) -> Optional[Tuple[str, str, str]]:
-    """三层链第二层：智谱免费 Flash 模型链；无 key 跳过，逐模型失败换下一个。"""
+    """智谱免费 Flash 模型链（动态 OpenRouter 之后）；无 key 跳过，逐模型失败换下一个。"""
     key = (os.environ.get("ZHIPU_API_KEY", "").strip()
            or os.environ.get("BIGMODEL_API_KEY", "").strip())
     if not key:
@@ -773,7 +775,7 @@ def _cf_mark_day() -> None:
 
 
 def _call_cloudflare_once(prompt: str) -> Optional[Tuple[str, str, str]]:
-    """三层链末层：中午/晚上各一次、一天最多两次，窗口外不消耗额度、不换路。"""
+    """Cloudflare 兜底末层：中午/晚上各一次、一天最多两次，窗口外不消耗额度、不换路。"""
     wkey = _cf_window_key()
     if not wkey:
         _log("摘要通道：不在 CF 放行窗口（%s），跳过，保上一期"
@@ -841,8 +843,9 @@ def generate_summary(prompt: str, retries: int = 2, delay: int = 2,
                      ) -> Tuple[Optional[str], str, str]:
     """取摘要，返回 (正文, 模型名, 通道名)；失败返回 (None, "", "")。
 
-    生产默认链：Kilo 匿名第 0 层（AI_BRIEF_KILO=0 可关）→ Pollinations（硬 400 与
-    402 FREE_LIMIT 一次失败即降级，429/503 仍退避重试）→ 动态 OpenRouter 免费档 →
+    生产默认链：Kilo 匿名第 0 层（AI_BRIEF_KILO=0 可关，主域失败直切备域）→
+    Pollinations（硬 400 与 402 FREE_LIMIT 一次失败即降级，429/503 仍退避重试）→
+    BlockRun 匿名备路（AI_BRIEF_BLOCKRUN=0 可关）→ 动态 OpenRouter 免费档 →
     智谱免费链 → Cloudflare（双窗口各一次）→ 全挂保上一期。
     `AI_BRIEF_USE_OPENROUTER=1` 时改走保留的 OpenRouter 实验链，默认关闭。
     `openrouter_model` 仅实验链使用；前四个位置参数与老调用一致。
@@ -855,6 +858,9 @@ def generate_summary(prompt: str, retries: int = 2, delay: int = 2,
     if result:
         return result
     result = _call_pollinations(prompt)
+    if result:
+        return result
+    result = BLOCKRUN.call_blockrun_summary(prompt)
     if result:
         return result
     result = _call_openrouter(prompt)

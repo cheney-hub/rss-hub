@@ -1,5 +1,5 @@
 [Unit]
-Description=AI Chinese brief every 4 hours (Pollinations, Zhipu GLM, Cloudflare fallback)
+Description=AI Chinese brief every 4 hours (Kilo, Pollinations, BlockRun, OpenRouter, Zhipu GLM, Cloudflare fallback)
 # 独立新增单元：只读当日滚动池、只写 ai-brief.html，不碰 ai-digest.service / ai-digest.timer
 # 与每小时 20 条榜单旧页。只依赖网络（要出网调 LLM）。
 After=network-online.target
@@ -14,9 +14,11 @@ Environment=TZ=Asia/Shanghai
 Environment=AI_MODEL_REGISTRY=/var/lib/rss-hub-models/ai-models.json
 Environment=OUT_HTML=/dev/shm/rss-hub/ai-brief.html
 Environment=AI_ACCUM_PATH=/dev/shm/rss-hub/ai-accum.json
-# 生产链：Kilo 匿名第 0 层（无需 key，AI_BRIEF_KILO=0 可关）→ Pollinations 匿名
-# （硬 400 不重试）→ 智谱免费 Flash 链 4.5→4-flash-250414→4-flash→4.7
-# （有 key 才走，429/空正文换下一个）→ Cloudflare（中午/晚上双窗口各一次）。
+# 生产链：Kilo 匿名双域第 0 层（无需 key，AI_BRIEF_KILO=0 可关，主域失败切备域）→
+# Pollinations 匿名（硬 400/402 不重试）→ BlockRun 匿名备路（AI_BRIEF_BLOCKRUN=0 可关）→
+# 动态 OpenRouter 免费档（注册表有可用模型且有 key 才走）→ 智谱免费 Flash 链
+# 4.5→4-flash-250414→4-flash→4.7（有 key 才走，429/空正文换下一个）→
+# Cloudflare（中午/晚上双窗口各一次）。
 # 新平台默认关闭：只有 POLLINATIONS_USE_KEY=1 且 POLLINATIONS_API_KEY 非空才切带 key 端点。
 Environment=POLLINATIONS_USE_KEY=0
 # CF 仅中午 11-14、晚上 20-23 两个窗口放行（含端点），各用一次、一天最多两次；
@@ -29,14 +31,14 @@ Environment=OPENROUTER_MODEL=recursive/flint-v1.1:free
 Environment=OPENROUTER_FALLBACK_MODELS=baidu/ernie-5.5-flash-preview:free,nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
 Environment=LLM_MODEL=@cf/meta/llama-3.1-8b-instruct-fp8-fast
 # 智谱 key 在 zhipu.env、可选新平台 key 在 pollinations.env、CF token 在 llm.env，
-# 均为权限 600、不进仓库；缺 key 时跳过对应层，三层全挂保留上一期页面。
+# 均为权限 600、不进仓库；缺 key 时跳过对应层，全链失败保留上一期页面。
 EnvironmentFile=-/home/user/site/zhipu.env
 EnvironmentFile=-/home/user/site/pollinations.env
 EnvironmentFile=-/home/user/site/openrouter.env
 EnvironmentFile=-/home/user/site/llm.env
 # 保证输出目录存在（moreaix-site 也会建，这里幂等兜底；/dev/shm 重启即空）。
 ExecStartPre=/usr/bin/install -d -m 700 /dev/shm/rss-hub
-# 降级链最坏路径（Pollinations 重试 + 智谱链 + CF）会超过 systemd 默认 90s；给足上限，
+# 降级链最坏路径（Pollinations 退避 + BlockRun + 智谱链 + CF）会超过 systemd 默认 90s；给足上限，
 # 否则兜底还没走到就被 SIGTERM，恰好在最需要备用通道时保上一期。
 TimeoutStartSec=300
 ExecStart=/usr/bin/python3 /home/user/pi-pipeline/ai_brief.py

@@ -18,6 +18,7 @@ from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "Pi"))
+import ai_blockrun as BLOCKRUN  # noqa: E402
 import ai_kilo as KILO  # noqa: E402
 import ai_model_registry as MR  # noqa: E402
 import ai_summary as AS  # noqa: E402
@@ -95,8 +96,13 @@ class TestQAStaticContracts(unittest.TestCase):
         attrs = {node.attr for node in ast.walk(tree)
                  if isinstance(node, ast.Attribute)}
         self.assertNotIn("sleep", attrs)
-        self.assertFalse(any(isinstance(node, (ast.For, ast.While))
+        # v1.34.2 允许且只允许一个「主域 → 同池备域」的两次遍历，禁止任何循环重试。
+        self.assertFalse(any(isinstance(node, ast.While)
                              for node in ast.walk(tree)))
+        self.assertEqual(sum(1 for node in ast.walk(tree)
+                             if isinstance(node, ast.For)), 1)
+        self.assertEqual(KILO.kilo_endpoints(),
+                         (KILO.KILO_ENDPOINT, KILO.KILO_ALT_ENDPOINT))
         with open(path, encoding="utf-8") as handle:
             code_lines = [line for line in handle
                           if not line.lstrip().startswith(("#", "*"))]
@@ -163,13 +169,16 @@ class TestQAGenerateSummaryEquivalence(unittest.TestCase):
                 enabled_urls, disabled_urls = [], []
                 enabled_gate = self._run_chain(first, enabled_urls, "1")
                 disabled_gate = self._run_chain(first, disabled_urls, "0")
-                self.assertEqual(enabled_urls[0],
-                                 AS.KILO_ENDPOINT + KILO._KILO_PATH)
-                self.assertEqual(enabled_urls[1:], disabled_urls)
+                self.assertEqual(enabled_urls[:2],
+                                 [KILO.KILO_ENDPOINT + KILO._KILO_PATH,
+                                  KILO.KILO_ALT_ENDPOINT + KILO._KILO_PATH])
+                self.assertEqual(enabled_urls[2:], disabled_urls)
                 self.assertEqual(enabled_gate, disabled_gate)
                 self.assertEqual(enabled_gate["used"], ["00-23"])
                 self.assertTrue(disabled_urls[0].startswith(
                     AS.POLLINATIONS_ENDPOINT))
+                self.assertTrue(disabled_urls[1].startswith(
+                    BLOCKRUN.BLOCKRUN_ENDPOINT))
 
     def _run_chain(self, first, seen, kilo_flag):
         tmp = tempfile.mkdtemp()
@@ -189,11 +198,13 @@ class TestQAGenerateSummaryEquivalence(unittest.TestCase):
         def fake_urlopen(req, timeout=0):
             url = req.full_url
             seen.append(url)
-            if url.startswith(KILO.KILO_ENDPOINT):
+            if url.startswith(KILO.KILO_ENDPOINT) or \
+                    url.startswith(KILO.KILO_ALT_ENDPOINT):
                 if isinstance(first, Exception):
                     raise first
                 return first
-            if url.startswith(AS.POLLINATIONS_ENDPOINT):
+            if url.startswith(AS.POLLINATIONS_ENDPOINT) or \
+                    url.startswith(BLOCKRUN.BLOCKRUN_ENDPOINT):
                 raise _error(400, '{"error":{"code":"BAD_REQUEST"}}')
             if url.startswith(AS.OPENROUTER_ENDPOINT):
                 raise _error(429, "rate limited")

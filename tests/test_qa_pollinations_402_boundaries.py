@@ -13,6 +13,7 @@ from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "Pi"))
+import ai_blockrun as BLOCKRUN  # noqa: E402
 import ai_summary as AS  # noqa: E402
 
 _DUMMY = "https://" + "example.invalid/openai"
@@ -119,10 +120,13 @@ class TestPollinations402Boundaries(unittest.TestCase):
                "AI_BRIEF_CF_GATE": gate, "LLM_API_KEY": "cf-key"}
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(AS, "call_text_openai", fake), \
+                mock.patch.object(BLOCKRUN, "call_blockrun_summary",
+                                  return_value=None) as blockrun, \
                 mock.patch.object(AS.time, "sleep") as sleeper:
             result = AS.generate_summary("提示词")
         self.assertEqual(result, ("智谱正文", AS.ZHIPU_MODEL, "Zhipu"))
         self.assertEqual(seen, [AS.POLLINATIONS_ENDPOINT, AS.ZHIPU_ENDPOINT])
+        blockrun.assert_called_once()
         sleeper.assert_not_called()
         self.assertFalse(os.path.exists(gate))
 

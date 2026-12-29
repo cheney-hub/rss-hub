@@ -3,7 +3,8 @@
 #
 # 上传什么：
 #   serve.py / rotate_screen.py / journal_snapshot.py / ai_digest.py /
-#   ai_summary.py / ai_brief.py / ai_model_registry.py / ai_kilo.py / model_probe.py /
+#   ai_summary.py / ai_brief.py / ai_model_registry.py / ai_kilo.py / ai_blockrun.py /
+#   model_probe.py /
 #   accum_update.py / hot_topics.py / hot_core.py / hot_ai.py / hot_render.py /
 #   m_store.py / m_filter.py / m_mail.py / m_backup.py / m_landing.py
 #                                                          → ${PI_USER}/pi-pipeline/
@@ -104,11 +105,11 @@ echo "==> 上传脚本"
 # Pi 侧脚本：静态服务、轮播、每日日志快照、旧 AI 重点页、共享摘要组件、
 # AI 简报入口、当日滚动池维护；以及 1.28.0 热点榜的四个文件。
 # ai_brief.py / hot_topics.py 必须和 ai_summary.py / ai_digest.py / hot_core.py /
-# hot_ai.py / hot_render.py / ai_kilo.py 一起上传，漏传会让对应 service 启动即
-# ModuleNotFoundError（ai_kilo.py 是 v1.34.0 第 0 层与热点备路，必须随 ai_summary.py 上传）。
+# hot_ai.py / hot_render.py / ai_kilo.py / ai_blockrun.py 一起上传，漏传会让对应
+# service 启动即 ModuleNotFoundError（两者是 v1.34.x 匿名备路，必须随 ai_summary.py 上传）。
 # Kindle 那两个渲染器虽然也落在同一个远程目录，但归 kindle/deploy.sh 传 ——
 # 两套 pipeline 各管一半，不会互相覆盖。
-for f in serve.py rotate_screen.py journal_snapshot.py ai_digest.py ai_summary.py ai_brief.py ai_model_registry.py ai_kilo.py model_probe.py accum_update.py hot_topics.py hot_core.py hot_ai.py hot_render.py hot_freshness.py m_store.py m_filter.py m_mail.py m_backup.py m_landing.py; do
+for f in serve.py rotate_screen.py journal_snapshot.py ai_digest.py ai_summary.py ai_brief.py ai_model_registry.py ai_kilo.py ai_blockrun.py model_probe.py accum_update.py hot_topics.py hot_core.py hot_ai.py hot_render.py hot_freshness.py m_store.py m_filter.py m_mail.py m_backup.py m_landing.py; do
     "${SCP[@]}" "${HERE}/${f}" "${PI_USER}@${PI_HOST}:${REMOTE_DIR}/${f}"
 done
 
