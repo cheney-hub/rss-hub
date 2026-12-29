@@ -46,13 +46,36 @@ VERSION_DOCS = ("README.md", "OPERATIONS.md", "docs/index.html", "docs/screen.ht
 # 与 VERSION_DOCS 不同，这两份**缺席不报**（沙箱最小仓库没有它们，且部分仓库形态
 # 确实不发布 feed.xml）；只在其存在时做等值核对——「存在但漂移」正是要抓的。
 VERSION_ARTIFACTS = ("CHANGELOG.md", "docs/feed.xml")
+# 文档头部的「当前版本 **vX.Y.Z**」声明必须精确等于 version.py。
+# 只在正文里搜「有没有出现当前版本号」会假绿：README/OPERATIONS 正文本来就提到新号，
+# 头部却可能仍留着上一版（v1.34.2 发版时真实漏改，门禁全绿）。
+DOC_HEADER_VERSIONS = ("README.md", "OPERATIONS.md")
+_RE_DOC_HEADER_VERSION = re.compile(
+    r"^[>\s]*当前版本\s*\*\*v?([0-9]+(?:\.[0-9]+)*)\*\*", re.M)
+
+
+def _check_doc_header_versions(rep, ver):
+    """文档顶部的当前版本声明须与 version.py 精确等值；解析不出也报必改。"""
+    for name in DOC_HEADER_VERSIONS:
+        p = os.path.join(RC.ROOT, *name.split("/"))
+        if not os.path.exists(p):
+            continue                      # 缺席由 VERSION_DOCS 分支报
+        text = RC.read(p)
+        m = _RE_DOC_HEADER_VERSION.search(text)
+        if not m:
+            rep.add(RC.REQUIRED, name, 0,
+                    "文档头部找不到「当前版本 **v%s**」声明，写法变了或漏写" % ver)
+        elif m.group(1) != ver:
+            rep.add(RC.REQUIRED, name, text[:m.start()].count("\n") + 1,
+                    "头部声明 v%s 与 version.py 的 %s 不一致，发版请同步文档顶部"
+                    % (m.group(1), ver))
 
 
 def check_version_sync(rep):
     """版本号必须从 version.py 一路传到页面与已发布产物上。
 
     漏更新的后果不是报错，而是「页脚写着 v1.0.0、线上跑的是 1.1.0」，
-    排查时按旧版行为去推断，越查越偏。这里只做「有没有出现」的判断。
+    排查时按旧版行为推断越查越偏。除「有没有出现」外，还精确核对文档头部版本行。
 
     匹配必须带边界：`ver not in text` 会让 v1.7.2 被 v1.7.20 命中——
     页脚写错一位反而算通过，而这正是要抓的错。
@@ -107,6 +130,7 @@ def check_version_sync(rep):
             rep.add(RC.REQUIRED, "Pi/ai_summary.py", 0,
                     "AI 摘要页脚写 %s，与 version.py 的 %s 不一致，发版请同步"
                     % (m_ai.group(1), ver))
+    _check_doc_header_versions(rep, ver)
 
 
 _RE_WF_ENV = re.compile(r'^\s*([A-Z][A-Z0-9_]*):\s*"?([0-9.]+)"?\s*$', re.M)

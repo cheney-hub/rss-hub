@@ -240,6 +240,25 @@ class TestVersionSync(Sandbox):
         GC.check_version_sync(rep)
         self.assertEqual(rep.rows, [])
 
+    def test_doc_header_version_drift_is_required(self):
+        """正文有当前号但头部仍是旧号 → 必改（v1.34.2 发版真实漏改）。"""
+        self._setup()
+        self.write("README.md", "> 当前版本 **v1.7.1**\n正文提到 1.7.2\n")
+        self.write("OPERATIONS.md", "当前版本 **v1.7.1**\n正文提到 1.7.2\n")
+        rep = RC.Report()
+        GC.check_version_sync(rep)
+        self.assertEqual([r[1] for r in rep.rows], ["README.md", "OPERATIONS.md"])
+        self.assertTrue(all(r[0] == RC.REQUIRED for r in rep.rows))
+
+    def test_doc_header_version_missing_is_required(self):
+        """头部「当前版本」声明缺失或写法变了 → 必改，不能静默跳过。"""
+        self._setup()
+        self.write("README.md", "正文提到 1.7.2，但顶部没有版本声明\n")
+        rep = RC.Report()
+        GC.check_version_sync(rep)
+        self.assertEqual([r[1] for r in rep.rows], ["README.md"])
+        self.assertEqual(rep.rows[0][0], RC.REQUIRED)
+
 
 class TestDocValues(Sandbox):
     """H8：参数表里的值必须等于代码默认值（不只是名字出现过）。"""
